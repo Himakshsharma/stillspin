@@ -127,7 +127,7 @@ turning with the shaft. The app does not say what.
 ## Freeze check
 
 Every frame is turned back by speed × time. For a tilted view, the ellipse is first stretched to a circle,
-turned, and squeezed again. The browser does the turning (`ui/freeze.html`), so the slider reacts at once.
+turned, and squeezed again. The browser does the turning (`ui/web/freeze.html`), so the knob reacts at once.
 `freeze.py` holds the same arithmetic for the tests.
 
 A speed that the camera confuses with the real one also stands still. The check catches a wrong peak or a

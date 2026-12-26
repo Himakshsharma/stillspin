@@ -8,7 +8,7 @@ its body shakes. Nothing touches the machine.
 This is the check that gives the project its name. Each frame is turned back by the measured angle. At the right
 speed (middle) the blades stand still. At 3 RPM too much (right) they drift. The fan in this picture is generated.
 
-**Live app:** not deployed yet.
+**Live app:** https://stillspin.streamlit.app
 
 ## The problem
 
@@ -31,7 +31,8 @@ Python 3.12 or newer.
     pip install -r requirements.txt
     streamlit run streamlit_app.py
 
-Five generated samples open with one click. For your own clip, read the
+The first screen has a fan to play with, which shows how a camera gets fooled. Five generated samples open with one
+click. For your own clip, read the
 [recording guide](docs/recording-guide.md) first. The frame rate matters more than anything else.
 
 Tests and checks:
@@ -113,15 +114,16 @@ comparison with an earlier reading of the same machine, and published errors.
       inspection.py       the whole job for one clip
       jobcard.py          saved readings and comparison
       store.py            the machine log, plain SQL
-    ui/                 sheet, charts, freeze check, wording in two languages
+    ui/                 page parts, wording in two languages
+      web/                camera demo, freeze check, shapes to drag (plain JavaScript)
     synth/              generated clips with known answers
     evaluation/         scripts and result files
     docs/               how it works, recording guide, evaluation, decisions
 
 ## Hosting on Streamlit Community Cloud
 
-Push the repository, choose `streamlit_app.py` as the main file and Python 3.13. Nothing else is needed. The hosted app keeps the
+The live app runs there. To host your own copy, push the repository, choose `streamlit_app.py` as the main file and Python 3.13. Nothing else is needed. The hosted app keeps the
 log only while the page is open, so visitors download their job card. Uploads stay in memory and are never written to
 disk.
 
-The fonts are Barlow and Barlow Condensed, under the SIL Open Font License (`static/Barlow-LICENSE.txt`).
+The typeface is Anek Latin by Ek Type, under the SIL Open Font License (`static/Anek-LICENSE.txt`).

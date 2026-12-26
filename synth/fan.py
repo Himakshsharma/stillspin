@@ -20,7 +20,7 @@ from stillspin.region import Area, Disc
 from stillspin.video import Frame
 
 PROFILE_STEPS = 3600
-METAL_BGR = np.float32([112, 118, 104])
+METAL_BGR = np.array([112, 118, 104], np.float32)
 
 
 @dataclass(frozen=True)
@@ -111,10 +111,10 @@ def render(scene: FanScene) -> Iterator[Frame]:
         turned = turned_deg(scene, time_s) + scene.start_deg + rate_deg_s * row_delay_s
         steps = ((theta_deg - turned) * (PROFILE_STEPS / 360)).astype(np.int64) % PROFILE_STEPS
         cover = (blades[steps] * on_blades)[..., None]
-        picture = picture * (1 - cover) + np.float32([58, 54, 50]) * cover
+        picture = picture * (1 - cover) + np.array([58, 54, 50], np.float32) * cover
         if scene.marker_bgr is not None:
             tape = (marker[steps] * on_marker)[..., None]
-            picture = picture * (1 - tape) + np.float32(scene.marker_bgr) * tape
+            picture = picture * (1 - tape) + np.array(scene.marker_bgr, np.float32) * tape
         picture = picture * (1 - on_hub[..., None]) + 120.0 * on_hub[..., None]
 
         picture = _shake(picture, scene, time_s)
@@ -228,7 +228,7 @@ def _shake(picture: NDArray[np.float32], scene: FanScene, time_s: float) -> NDAr
     dy = 0.6 * scene.shake_px * np.sin(1.31 * phase + 0.8)
     return cv2.warpAffine(
         picture,
-        np.float32([[1, 0, dx], [0, 1, dy]]),
+        np.array([[1, 0, dx], [0, 1, dy]], np.float32),
         (scene.width_px, scene.height_px),
         flags=cv2.INTER_CUBIC,
         borderMode=cv2.BORDER_REPLICATE,

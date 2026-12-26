@@ -1,48 +1,31 @@
-"""Pieces of the inspection sheet, as HTML."""
+"""Pieces of the page: text blocks, tables and charts."""
 
-import base64
 from collections.abc import Sequence
-from dataclasses import dataclass
 from html import escape
 from pathlib import Path
+from typing import cast
 
-import cv2
+import altair as alt
 import numpy as np
 from numpy.typing import NDArray
 
-from stillspin.region import Area, Disc
-from stillspin.speed import SpeedResult, Verdict
+from stillspin.speed import SpeedResult
 from stillspin.vibration import MovementLine
-from stillspin.video import Image
 from ui.wording import Wording
 
-ORANGE_BGR = (19, 106, 255)
-INK_BGR = (34, 31, 28)
-PAPER_BGR = (250, 254, 255)
+INK = "#12211c"
+SOFT = "#48605a"
+BOTTLE = "#0f5a47"
+RED = "#c92a22"
 
 
 def stylesheet() -> str:
     return f"<style>{(Path(__file__).parent / 'style.css').read_text()}</style>"
 
 
-def sheet_head(say: Wording, date: str) -> str:
-    return (
-        '<div class="sheet-head"><div><div class="name">Stillspin</div>'
-        f'<div class="about">{say("title_line")}</div></div>'
-        f'<div class="stamp-box"><div class="field-label">{say("date")}</div>'
-        f'<div class="stamp">{date}</div></div></div>'
-    )
-
-
-def step(number: int, title: str) -> str:
-    return f'<div class="step"><b>{number}</b><h2>{title}</h2></div>'
-
-
-def clip_line(title: str, detail: str, kind: str) -> str:
-    return (
-        f'<div class="clip-name">{escape(title)}</div>'
-        f'<div class="clip-detail">{escape(detail)} <span class="kind">{kind}</span></div>'
-    )
+def clip_line(title: str, detail: str) -> str:
+    name = f'<div class="clip-name">{escape(title)}</div>'
+    return f'{name}<div class="clip-detail">{escape(detail)}</div>'
 
 
 def remark(*sentences: str, heading: str | None = None) -> str:
@@ -55,31 +38,17 @@ def small_print(sentence: str) -> str:
     return f'<p class="small-print">{escape(sentence)}</p>'
 
 
-def rating_plate(
-    say: Wording, result: SpeedResult, blades: int, marker_mode: bool, settled_rpm: float | None
-) -> str:
+def answer(say: Wording, settled_rpm: float | None, margin_rpm: float, *sentences: str) -> str:
     if settled_rpm is None:
         figure = f'<span class="unsure">{say("not_sure")}</span>'
     else:
-        # Rounded up, so the plate never looks more exact than the reading is.
-        margin = max(1, int(np.ceil(result.uncertainty_rpm or 0)))
+        # Rounded up, so the page never looks more exact than the reading is.
+        margin = max(1, int(np.ceil(margin_rpm)))
         figure = (
             f'<span class="digits">{settled_rpm:.0f}</span><span class="unit">RPM ± {margin}</span>'
         )
-    turning = "–"
-    if result.verdict is Verdict.AGREED and result.clockwise is not None:
-        turning = say("clockwise" if result.clockwise else "anticlockwise")
-    cells = [
-        (say("plate_mark"), "1") if marker_mode else (say("plate_blades"), str(blades)),
-        (say("plate_fps"), f"{result.fps:.0f} fps"),
-        (say("plate_direction"), turning),
-        (say("plate_limit"), f"{result.limit_rpm:.0f} RPM"),
-    ]
-    rows = "".join(f"<div><dt>{name}</dt><dd>{value}</dd></div>" for name, value in cells)
-    return (
-        f'<div class="plate"><div class="field-label">{say("plate_speed")}</div>'
-        f'<div class="rpm">{figure}</div><dl>{rows}</dl></div>'
-    )
+    lines = "".join(f"<p>{escape(sentence)}</p>" for sentence in sentences)
+    return f'<div class="answer">{figure}{lines}</div>'
 
 
 def methods_table(say: Wording, result: SpeedResult) -> str:
@@ -91,7 +60,8 @@ def methods_table(say: Wording, result: SpeedResult) -> str:
             f"<td>{say(f'method_{reading.method}_how')}</td>"
             f"<td class='figure'>{answer}</td></tr>"
         )
-    return f'<table class="ruled"><caption>{say("methods_heading")}</caption>{rows}</table>'
+    caption = f"<caption>{say('methods_heading')}</caption>"
+    return f'<table class="ruled">{caption}<tbody>{rows}</tbody></table>'
 
 
 def movement_table(say: Wording, lines: Sequence[MovementLine], mm_per_px: float | None) -> str:
@@ -106,7 +76,7 @@ def movement_table(say: Wording, lines: Sequence[MovementLine], mm_per_px: float
     return (
         f"<table class='ruled'><thead><tr><th></th><th class='figure'>{say('hertz')}</th>"
         f"<th class='figure'>{say('line_amount')}</th>"
-        f"<th class='figure'>{say('line_floor')}</th></tr></thead>{rows}</table>"
+        f"<th class='figure'>{say('line_floor')}</th></tr></thead><tbody>{rows}</tbody></table>"
     )
 
 
@@ -116,86 +86,60 @@ def amount(say: Wording, movement_px: float, mm_per_px: float | None) -> str:
     return f"{movement_px:.2f} {say('pixels')}"
 
 
-@dataclass(frozen=True)
-class Mark:
-    """A label tied to one x position, with an optional line down the paper."""
-
-    x: float
-    text: str
-    y: float | None = None
-    ruled: bool = False
-
-
-def strip_chart(
-    title: str,
+def chart(
     points: Sequence[tuple[float, float]],
-    x_unit: str,
-    y_unit: str = "",
-    marks: Sequence[Mark] = (),
+    x_name: str,
+    y_name: str,
+    marks: Sequence[tuple[float, float, str]] = (),
     floor: Sequence[tuple[float, float]] = (),
     floor_name: str = "",
-) -> str:
-    """One ink line on recorder paper, labelled on the line itself.
-
-    The drawing stretches with the page. The labels are HTML, so they keep
-    their size on a phone.
-    """
-    xs = np.array([x for x, _ in points])
-    ys = np.array([y for _, y in points])
-    x_low, x_high = float(xs.min()), float(xs.max())
-    y_low, y_high = float(ys.min()), float(ys.max())
+) -> alt.LayerChart:
+    """A line that shows its value under the pointer. `marks` are labelled peaks."""
+    line_data = _rows(points)
+    x_axis = alt.X("x:Q", title=x_name, scale=alt.Scale(nice=False), axis=alt.Axis(grid=False))
+    y_axis = alt.Y("y:Q", title=y_name, scale=alt.Scale(zero=bool(floor)))
+    nearest = alt.selection_point(nearest=True, on="pointermove", fields=["x"], empty=False)
+    base = alt.Chart(line_data).encode(x=x_axis, y=y_axis)
+    touched = base.mark_point(size=110, filled=True, color=RED).encode(
+        opacity=alt.condition(nearest, alt.value(1), alt.value(0)),
+        tooltip=[
+            alt.Tooltip("x:Q", title=x_name, format=".3~r"),
+            alt.Tooltip("y:Q", title=y_name, format=".3~r"),
+        ],
+    )
+    layers = [base.mark_line(color=BOTTLE, strokeWidth=2, strokeJoin="round")]
     if floor:
-        y_low = 0.0
-    room = (y_high - y_low) or 1.0
-    y_high += 0.28 * room
-    y_low -= 0.0 if floor else 0.12 * room
-
-    def across(x: float) -> float:
-        return 100 * (x - x_low) / ((x_high - x_low) or 1)
-
-    def down(y: float) -> float:
-        return 100 - 100 * (min(y, y_high) - y_low) / (y_high - y_low)
-
-    def path(line: Sequence[tuple[float, float]]) -> str:
-        return " ".join(f"{across(x):.2f},{down(y):.2f}" for x, y in line)
-
-    drawing, tags = "", ""
-    if floor:
-        drawing += (
-            f'<polyline points="{path(floor)}" fill="none" stroke="#5b5f5c" '
-            'stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>'
-        )
-        tags += f'<span class="tag quiet" style="right:4px;bottom:4px">- - {floor_name}</span>'
-    for mark in marks:
-        left = across(mark.x)
-        if mark.ruled:
-            drawing += (
-                f'<line x1="{left:.2f}" x2="{left:.2f}" y1="0" y2="100" stroke="#ff6a13" '
-                'stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+        floor_data = _rows(floor)
+        dashes = alt.Chart(floor_data).mark_line(color=SOFT, strokeDash=[5, 4], strokeWidth=1.3)
+        end = alt.Chart(_rows(floor[-1:])).mark_text(align="right", dy=-9, color=SOFT, fontSize=14)
+        layers += [dashes.encode(x="x:Q", y="y:Q")]
+        layers += [end.encode(x="x:Q", y="y:Q", text=alt.value(floor_name))]
+    if marks:
+        peaks = alt.Chart(
+            alt.InlineData([{"x": x, "y": y, "name": name} for x, y, name in marks])
+        ).encode(x="x:Q", y="y:Q")
+        layers += [peaks.mark_point(size=70, filled=True, color=RED, opacity=1)]
+        layers += [
+            peaks.mark_text(align="left", dx=9, fontSize=15, fontWeight=600, color=INK).encode(
+                text="name:N"
             )
-        # Labels in the right half hang to the left of their point, so none is cut off.
-        side = (
-            f"left:calc({left:.2f}% + 5px)" if left < 55 else f"right:calc({100 - left:.2f}% + 5px)"
-        )
-        height = "4px" if mark.y is None else f"max(4px, calc({down(mark.y):.2f}% - 24px))"
-        tags += f'<span class="tag" style="{side};top:{height}">{mark.text}</span>'
-    drawing += (
-        f'<polyline points="{path(points)}" fill="none" stroke="#1c1f22" stroke-width="1.6" '
-        'stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        ]
+    layers += [touched.add_params(nearest)]
+    drawing = alt.layer(*layers).properties(height=260).configure_view(stroke=None)
+    styled = drawing.configure_axis(
+        gridColor="#dfeae2",
+        domainColor=SOFT,
+        labelColor=SOFT,
+        titleColor=SOFT,
+        labelFontSize=13,
+        titleFontSize=14,
+        titleFontWeight=500,
     )
-    heading = f"{title} ({y_unit})" if y_unit else title
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" '
-        f'preserveAspectRatio="none">{drawing}</svg>'
-    )
-    # Streamlit removes inline SVG, but a picture made from the same text is allowed.
-    ink = f"data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}"
-    return (
-        f'<figure class="chart"><figcaption>{heading}</figcaption>'
-        f'<div class="paper"><img src="{ink}" alt="">{tags}</div>'
-        f'<div class="axis"><span>{x_low:.3g}</span><span>{x_high:.3g} {x_unit}</span></div>'
-        "</figure>"
-    )
+    return cast(alt.LayerChart, styled)
+
+
+def _rows(points: Sequence[tuple[float, float]]) -> alt.InlineData:
+    return alt.InlineData([{"x": x, "y": y} for x, y in points])
 
 
 def thin_out(
@@ -205,41 +149,3 @@ def thin_out(
     group = max(1, int(np.ceil(len(xs) / most)))
     kept = [start + int(np.argmax(ys[start : start + group])) for start in range(0, len(xs), group)]
     return [(float(xs[index]), float(ys[index])) for index in kept]
-
-
-def draw_disc(image: Image, disc: Disc) -> Image:
-    picture = image.copy()
-    centre = (round(disc.cx), round(disc.cy))
-    axes = (round(disc.radius), round(disc.radius * disc.squash))
-    cv2.ellipse(picture, centre, axes, disc.tilt_deg, 0, 360, PAPER_BGR, 5, cv2.LINE_AA)
-    cv2.ellipse(picture, centre, axes, disc.tilt_deg, 0, 360, ORANGE_BGR, 2, cv2.LINE_AA)
-    cv2.drawMarker(picture, centre, PAPER_BGR, cv2.MARKER_CROSS, 18, 5)
-    cv2.drawMarker(picture, centre, ORANGE_BGR, cv2.MARKER_CROSS, 18, 2)
-    return picture
-
-
-def draw_areas(
-    image: Image, disc: Disc, areas: dict[str, Area], ruler: tuple[float, float, float] | None
-) -> Image:
-    picture = draw_disc(image, disc)
-    for name, area in areas.items():
-        top_left = (round(area.x), round(area.y))
-        bottom_right = (round(area.x + area.width), round(area.y + area.height))
-        cv2.rectangle(picture, top_left, bottom_right, PAPER_BGR, 4)
-        cv2.rectangle(picture, top_left, bottom_right, INK_BGR, 2)
-        _tag(picture, name, (top_left[0], top_left[1] - 6))
-    if ruler is not None:
-        left, right, height = (round(value) for value in ruler)
-        cv2.line(picture, (left, height), (right, height), PAPER_BGR, 5)
-        cv2.line(picture, (left, height), (right, height), ORANGE_BGR, 2)
-        for end in (left, right):
-            cv2.line(picture, (end, height - 8), (end, height + 8), ORANGE_BGR, 2)
-    return picture
-
-
-def _tag(picture: Image, text: str, corner: tuple[int, int]) -> None:
-    font, size = cv2.FONT_HERSHEY_SIMPLEX, 0.45
-    (width, height), _ = cv2.getTextSize(text, font, size, 1)
-    left, base = corner
-    cv2.rectangle(picture, (left, base - height - 5), (left + width + 8, base + 4), PAPER_BGR, -1)
-    cv2.putText(picture, text, (left + 4, base - 1), font, size, INK_BGR, 1, cv2.LINE_AA)

@@ -29,6 +29,7 @@ def open_sample(app: AppTest, file: str) -> AppTest:
 def test_first_screen_offers_samples_and_the_safety_note(app):
     text = page_text(app)
     assert text.count("Generated clip") == 5
+    assert "says so when it is not sure" in text
     assert "Never reach towards a running machine" in text
 
 
@@ -70,7 +71,7 @@ def test_save_a_reading_and_compare_the_next_one(app):
 def test_wrong_blade_count_is_caught(app):
     open_sample(app, "ceiling-fan-60fps.mp4")
     app.number_input(key="blades-ceiling-fan-60fps.mp4").set_value(4).run()
-    assert "settings above have changed" in page_text(app)
+    assert "clip settings have changed" in page_text(app)
     click(app, "Measure speed")
     assert "You entered 4 blades, but the picture looks like 3" in page_text(app)
 

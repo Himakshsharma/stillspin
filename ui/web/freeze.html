@@ -1,0 +1,148 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Anek Latin"; src: url("app/static/anek-latin.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #12211c; font: 400 1rem/1.45 "Anek Latin", "Segoe UI", sans-serif; }
+  .bench { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; padding: 4px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 6px solid #0f5a47; background: #fff; }
+  .knob { width: 78%; margin: 0 auto; }
+  .knob svg { display: block; width: 100%; touch-action: none; cursor: grab; }
+  .knob svg:active { cursor: grabbing; }
+  .knob svg:focus { outline: none; }
+  .knob svg:focus-visible, button:focus-visible { outline: 3px solid #12211c; outline-offset: 2px; }
+  .trial { text-align: center; margin: 0 0 .6rem; color: #35504a; }
+  .trial output { display: block; font-size: 2.3rem; line-height: 1.05; font-weight: 700; color: #12211c; font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
+  button { flex: 1 1 auto; min-height: 44px; padding: 0 .6rem; background: transparent; color: #12211c; border: 1.5px solid #0f5a47; border-radius: 4px; cursor: pointer; font: inherit; font-weight: 600; }
+  button[aria-pressed="true"] { background: #0f5a47; color: #fff; }
+  p { margin: 0 0 .5rem; }
+  #several { grid-column: 1 / -1; }
+  @media (max-width: 480px) { .bench { grid-template-columns: 1fr; gap: 1rem; } .knob { width: 46%; } canvas { width: 88%; margin: 0 auto; } }
+</style>
+<div class="bench">
+  <canvas id="view" role="img"></canvas>
+  <div>
+    <div class="knob" id="knob"></div>
+    <p class="trial"><output id="shown"></output><span id="trial-label"></span></p>
+    <div class="row" id="nudges"></div>
+    <div class="row" id="modes"></div>
+    <div class="row" id="player"></div>
+  </div>
+  <div id="several" hidden><p id="several-text"></p><div class="row" id="others"></div></div>
+</div>
+<script type="application/json" id="clip">__CLIP__</script>
+<script>
+__KNOB__
+const clip = JSON.parse(document.getElementById("clip").textContent);
+const words = clip.words;
+const view = document.getElementById("view");
+const pen = view.getContext("2d");
+const FRAMES_PER_SECOND = 15;
+
+let turnedBack = true;
+let direction = clip.clockwise ? 1 : -1;
+let current = 0;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let playing = !reduced;
+
+function addButton(parent, text, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.addEventListener("click", action);
+  document.getElementById(parent).append(button);
+  return button;
+}
+
+view.width = clip.width;
+view.height = clip.height;
+const pictures = clip.pictures.map((jpeg) => {
+  const picture = new Image();
+  picture.src = "data:image/jpeg;base64," + jpeg;
+  return picture;
+});
+
+// The same steps as back_matrix() in freeze.py: undo the ellipse, turn, put it back.
+function turnFan(angle) {
+  const { cx, cy, squash, tilt_deg } = clip.disc;
+  const tilt = tilt_deg * Math.PI / 180;
+  pen.translate(cx, cy);
+  pen.rotate(tilt); pen.scale(1, squash); pen.rotate(-tilt);
+  pen.rotate(-angle);
+  pen.rotate(tilt); pen.scale(1, 1 / squash); pen.rotate(-tilt);
+  pen.translate(-cx, -cy);
+}
+
+function draw() {
+  const picture = pictures[current];
+  document.getElementById("shown").textContent = knob.value.toFixed(1) + " RPM";
+  if (!picture.complete) return;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.drawImage(picture, 0, 0);
+  if (!turnedBack) return;
+  const { cx, cy, radius, squash, tilt_deg } = clip.disc;
+  pen.save();
+  pen.beginPath();
+  pen.ellipse(cx, cy, radius, radius * squash, tilt_deg * Math.PI / 180, 0, 2 * Math.PI);
+  pen.clip();
+  turnFan(direction * knob.value / 60 * 2 * Math.PI * clip.times_s[current]);
+  pen.drawImage(picture, 0, 0);
+  pen.restore();
+}
+
+function setTrial(rpm) {
+  knob.setRange(rpm - clip.reach, rpm + clip.reach, rpm);
+}
+
+function advance() {
+  current = (current + 1) % pictures.length;
+  draw();
+}
+
+function setMode(on) {
+  turnedBack = on;
+  frozenButton.setAttribute("aria-pressed", on);
+  filmedButton.setAttribute("aria-pressed", !on);
+  draw();
+}
+
+function setPlaying(on) {
+  playing = on;
+  playButton.textContent = on ? words.pause : words.play;
+}
+
+const knob = makeKnob(document.getElementById("knob"), {
+  min: clip.rpm - clip.reach, max: clip.rpm + clip.reach, value: clip.rpm, step: 0.1, label: words.trial,
+  // Turning the knob while watching the plain film would seem to do nothing.
+  onChange: () => { if (turnedBack) draw(); else setMode(true); },
+});
+for (const step of [-1, -0.1, 0.1, 1]) {
+  addButton("nudges", (step > 0 ? "+" : "\u2212") + Math.abs(step), () => knob.set(knob.value + step));
+}
+const frozenButton = addButton("modes", words.on, () => setMode(true));
+const filmedButton = addButton("modes", words.off, () => setMode(false));
+addButton("player", words.reset, () => { direction = clip.clockwise ? 1 : -1; setTrial(clip.rpm); });
+const playButton = addButton("player", "", () => setPlaying(!playing));
+// With reduced motion nothing plays by itself, so offer a way to go frame by frame.
+if (reduced) addButton("player", words.step, () => { setPlaying(false); advance(); });
+
+document.getElementById("trial-label").textContent = words.trial;
+view.setAttribute("aria-label", words.title);
+
+if (clip.others.length > 1) {
+  document.getElementById("several").hidden = false;
+  document.getElementById("several-text").textContent = words.several;
+  for (const other of clip.others) {
+    addButton("others", Math.round(other.rpm) + " RPM", () => {
+      direction = other.clockwise ? 1 : -1;
+      setTrial(other.rpm);
+    });
+  }
+}
+
+pictures[0].addEventListener("load", draw);
+setPlaying(playing);
+setMode(true);
+setInterval(() => { if (playing) advance(); }, 1000 / FRAMES_PER_SECOND);
+</script>

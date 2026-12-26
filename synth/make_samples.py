@@ -3,8 +3,9 @@
 from pathlib import Path
 
 import cv2
+import numpy as np
 
-from stillspin.video import iter_frames
+from stillspin.video import Image, iter_frames
 from synth.fan import FanScene, write_clip
 
 FOLDER = Path(__file__).parent.parent / "samples"
@@ -79,12 +80,22 @@ SCENES: dict[str, tuple[FanScene, float | None, int]] = {
 }
 
 
+def fan_still(scene: FanScene, path: Path) -> Image:
+    """The fan alone, square and centred, so that the page can show it round."""
+    picture = next(iter_frames(path, side_px=None)).image
+    disc = scene.disc
+    reach = round(disc.radius * 1.12)
+    left, top = round(disc.cx) - reach, round(disc.cy) - reach
+    crop = cv2.copyMakeBorder(picture, reach, reach, reach, reach, cv2.BORDER_REPLICATE)
+    square = crop[top + reach : top + 3 * reach, left + reach : left + 3 * reach]
+    return cv2.resize(square, (300, 300), interpolation=cv2.INTER_AREA).astype(np.uint8)
+
+
 def main() -> None:
     FOLDER.mkdir(exist_ok=True)
     for name, (scene, playback_fps, crf) in SCENES.items():
         path = write_clip(scene, FOLDER / f"{name}.mp4", playback_fps, crf)
-        first = next(iter_frames(path, side_px=240))
-        cv2.imwrite(str(path.with_suffix(".jpg")), first.image)
+        cv2.imwrite(str(path.with_suffix(".jpg")), fan_still(scene, path))
         print(f"{path.name}: {path.stat().st_size / 1e6:.1f} MB, {scene.rpm:g} RPM")
 
 

@@ -1,22 +1,23 @@
-"""The inspection sheet, from top to bottom."""
+"""The page, from top to bottom."""
 
+import math
 import re
 from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from stillspin.inspection import SpeedInspection, SpeedSetup, inspect_vibration
 from stillspin.jobcard import Comparison, JobCard, SavedLine, compare
 from stillspin.problems import ClipProblem
-from stillspin.region import Area, Disc
+from stillspin.region import Disc
 from stillspin.speed import MARKER_COLOURS, SpeedResult, Verdict
 from stillspin.speed.aliasing import PossibleSpeed, in_both, needed_fps
 from stillspin.vibration import VibrationReading
 from stillspin.video import MAX_FRAMES, MAX_UPLOAD_MB
-from ui import parts
-from ui.freeze_view import freeze_page
+from ui import parts, widgets
 from ui.print_sheet import printable_sheet
 from ui.visit import (
     KeptSpeeds,
@@ -30,38 +31,42 @@ from ui.visit import (
 from ui.wording import LANGUAGES, Wording
 
 TOP_SPEEDS = {"top_ceiling": 400.0, "top_table": 1500.0, "top_motor": 3000.0}
+VIDEO_TYPES = ["mp4", "mov", "m4v"]
 # Two clips must differ by at least this much in frame rate to rule anything out.
 DIFFERENT_RATE_SHARE = 0.05
 
 
 def main() -> None:
-    st.set_page_config(page_title="Stillspin", page_icon="samples/icon.png", layout="centered")
+    st.set_page_config(page_title="Stillspin", page_icon="samples/icon.png", layout="wide")
     st.html(parts.stylesheet())
     if "visit" not in st.session_state:
         st.session_state.visit = new_visit()
     visit: Visit = st.session_state.visit
 
-    head = st.empty()
-    language = st.segmented_control(
-        "Language / Bhasha",
-        list(LANGUAGES),
-        format_func=LANGUAGES.__getitem__,
-        default="en",
-        required=True,
-        key="language",
-    )
+    wall = st.container(key="wall")
+    with wall.container(horizontal=True, vertical_alignment="center"):
+        st.html('<div class="brand">Stillspin</div>', width="stretch")
+        language = st.segmented_control(
+            "Language / Bhasha",
+            list(LANGUAGES),
+            format_func=LANGUAGES.__getitem__,
+            default="en",
+            required=True,
+            key="language",
+            label_visibility="collapsed",
+        )
     say = Wording(language)
-    head.html(parts.sheet_head(say, _now().strftime("%d %b %Y")))
 
     if visit.clip is None:
+        with wall:
+            widgets.camera_demo(say)
         choose_clip(say, visit)
     else:
-        inspect_clip(say, visit, visit.clip)
+        inspect_clip(say, visit, visit.clip, wall)
     st.html(parts.small_print(say("disclaimer")))
 
 
 def choose_clip(say: Wording, visit: Visit) -> None:
-    st.html(parts.step(1, say("step_clip")))
     if visit.kept:
         st.html(
             parts.remark(
@@ -71,103 +76,130 @@ def choose_clip(say: Wording, visit: Visit) -> None:
         if st.button(say("kept_clear")):
             visit.kept = None
             st.rerun()
-    st.write(say("intro"))
+    st.markdown(f"#### {say('intro')}")
 
-    st.markdown(f"##### {say('sample_heading')}")
-    rows = st.container(gap=None, key="samples")
-    for sample in load_samples():
-        with rows.container(horizontal=True, vertical_alignment="center", border=True):
-            st.image(str(sample.path.with_suffix(".jpg")), width=76)
-            st.html(parts.clip_line(sample.title, sample.detail, say(sample.kind)), width="stretch")
-            if st.button(say("sample_button"), key=sample.file):
-                visit.open_clip(open_sample(sample))
-                st.rerun()
+    st.subheader(say("sample_heading"))
+    with st.container(horizontal=True, gap="medium", key="samples"):
+        for sample in load_samples():
+            with st.container(width=190, horizontal_alignment="center"):
+                st.image(str(sample.path.with_suffix(".jpg")), width=150)
+                if st.button(sample.title, key=sample.file, width="stretch"):
+                    visit.open_clip(open_sample(sample))
+                    st.rerun()
+                st.html(parts.small_print(f"{sample.detail}. {say(sample.kind)}."))
 
-    st.markdown(f"##### {say('upload')}")
-    with st.expander(say("safety_heading"), expanded=True):
+    upload_side, safety_side = st.columns([3, 2], gap="large")
+    with safety_side:
+        st.subheader(say("safety_heading"))
         st.markdown(say("safety"))
-    st.html(parts.small_print(say("upload_limits", megabytes=MAX_UPLOAD_MB, frames=MAX_FRAMES)))
-    upload = st.file_uploader(say("upload"), ["mp4", "mov", "m4v"], label_visibility="collapsed")
-    if upload is None:
-        return
-    try:
-        if upload.size > MAX_UPLOAD_MB * 1024**2:
-            raise ClipProblem("upload_too_big", megabytes=upload.size / 1024**2, most=MAX_UPLOAD_MB)
-        with st.spinner(say("reading_clip")):
-            visit.open_clip(open_upload(upload, upload.name))
-    except ClipProblem as problem:
-        st.html(parts.remark(say.reason(problem.reason)))
-        return
+    with upload_side:
+        st.subheader(say("upload"))
+        upload = st.file_uploader(say("upload"), VIDEO_TYPES, label_visibility="collapsed")
+        st.html(parts.small_print(say("upload_limits", megabytes=MAX_UPLOAD_MB, frames=MAX_FRAMES)))
+        if upload is None:
+            return
+        try:
+            if upload.size > MAX_UPLOAD_MB * 1024**2:
+                raise ClipProblem(
+                    "upload_too_big", megabytes=upload.size / 1024**2, most=MAX_UPLOAD_MB
+                )
+            with st.spinner(say("reading_clip")):
+                visit.open_clip(open_upload(upload, upload.name))
+        except ClipProblem as problem:
+            st.html(parts.remark(say.reason(problem.reason)))
+            return
     st.rerun()
 
 
-def inspect_clip(say: Wording, visit: Visit, clip: LoadedClip) -> None:
-    st.html(parts.step(1, say("step_clip")))
-    with st.container(horizontal=True, vertical_alignment="center"):
-        detail = clip.sample.detail if clip.sample else ""
-        st.html(parts.clip_line(clip.title, detail, say(clip.kind)), width="stretch")
+def inspect_clip(say: Wording, visit: Visit, clip: LoadedClip, wall: DeltaGenerator) -> None:
+    with wall.container(horizontal=True, vertical_alignment="center"):
+        detail = f"{clip.sample.detail}. {say(clip.kind)}." if clip.sample else say(clip.kind)
+        st.html(parts.clip_line(clip.title, detail), width="stretch")
         if st.button(say("start_over")):
             visit.close_clip()
             st.rerun()
+    stage = wall.container()
 
-    setup = clip_details(say, clip)
-    setup = replace(setup, disc=fan_area(say, clip))
-    pressed = st.button(say("measure"), type="primary", width="stretch")
+    if visit.setup is None and clip.sample is None:
+        st.subheader(say("settings_heading"))
+        setup, pressed = clip_settings(say, clip)
+        if pressed:
+            visit.setup = setup
+            st.rerun()
+        return
+
+    body_tab, card_tab, method_tab, settings_tab = st.tabs(
+        [say("tab_body"), say("tab_card"), say("tab_method"), say("tab_settings")]
+    )
+    with settings_tab:
+        setup, pressed = clip_settings(say, clip)
     # A sample comes with its details filled in, so it can go straight to the answer.
-    if pressed or (clip.sample and visit.setup is None):
+    if pressed or visit.setup is None:
         visit.setup = setup
         visit.forget_vibration()
-    if visit.setup is None:
-        return
     if visit.setup != setup:
-        st.html(parts.remark(say("settings_changed")))
+        stage.html(parts.remark(say("settings_changed")))
 
     try:
-        with st.spinner(say("reading_clip")):
+        with stage, st.spinner(say("reading_clip")):
             inspection = visit.speed(visit.setup)
     except ClipProblem as problem:
-        st.html(parts.remark(say.reason(problem.reason)))
+        stage.html(parts.remark(say.reason(problem.reason)))
         return
-    settled_rpm = speed_section(say, visit, clip, visit.setup, inspection)
-    freeze_section(say, inspection)
-    body_section(say, visit, clip, visit.setup, settled_rpm)
-    card_section(say, visit, clip, visit.setup, inspection.result, settled_rpm)
+    with stage:
+        settled_rpm = speed_section(say, visit, clip, visit.setup, inspection)
+    with method_tab:
+        method_section(say, visit.setup, inspection, settled_rpm)
+    with body_tab:
+        body_section(say, visit, clip, visit.setup, settled_rpm)
+    with card_tab:
+        card_section(say, visit, clip, visit.setup, inspection.result, settled_rpm)
+
+
+def clip_settings(say: Wording, clip: LoadedClip) -> tuple[SpeedSetup, bool]:
+    """The setup as it is now, and whether the button was pressed."""
+    picture_side, details_side = st.columns([1, 1], gap="large")
+    with picture_side:
+        disc = fan_area(say, clip)
+    with details_side:
+        setup = replace(clip_details(say, clip), disc=disc)
+        pressed = st.button(say("measure"), type="primary", width="stretch")
+    return setup, pressed
 
 
 def clip_details(say: Wording, clip: LoadedClip) -> SpeedSetup:
-    st.html(parts.step(2, say("step_details")))
     info, sample = clip.info, clip.sample
-    with st.expander(say("details_found", **_clip_numbers(clip)), expanded=sample is None):
-        tagged_fps = info.tagged_capture_fps
-        if tagged_fps:
-            st.write(say("details_tagged", tagged_fps=tagged_fps))
-        else:
-            st.write(say("details_untagged"))
-        if info.dropped_frames:
-            st.write(say("details_dropped", dropped=info.dropped_frames))
-        capture_fps = st.number_input(
-            say("capture_fps"),
-            min_value=10.0,
-            max_value=2000.0,
-            value=float(sample.capture_fps if sample else round(info.likely_capture_fps, 2)),
-            help=say("capture_fps_help"),
-            key=f"fps-{clip.key}",
+    st.write(say("details_found", **_clip_numbers(clip)))
+    tagged_fps = info.tagged_capture_fps
+    if tagged_fps:
+        st.write(say("details_tagged", tagged_fps=tagged_fps))
+    else:
+        st.write(say("details_untagged"))
+    if info.dropped_frames:
+        st.write(say("details_dropped", dropped=info.dropped_frames))
+    capture_fps = st.number_input(
+        say("capture_fps"),
+        min_value=10.0,
+        max_value=2000.0,
+        value=float(sample.capture_fps if sample else round(info.likely_capture_fps, 2)),
+        help=say("capture_fps_help"),
+        key=f"fps-{clip.key}",
+    )
+    count_by = st.radio(
+        say("count_by"), ["count_blades", "count_marker"], format_func=say, horizontal=True
+    )
+    marker_colour = None
+    if count_by == "count_marker":
+        marker_colour = st.selectbox(
+            say("marker_colour"),
+            list(MARKER_COLOURS),
+            format_func=lambda colour: say(f"colour_{colour}"),
         )
-        count_by = st.radio(
-            say("count_by"), ["count_blades", "count_marker"], format_func=say, horizontal=True
-        )
-        marker_colour = None
-        if count_by == "count_marker":
-            marker_colour = st.selectbox(
-                say("marker_colour"),
-                list(MARKER_COLOURS),
-                format_func=lambda colour: say(f"colour_{colour}"),
-            )
-        blades = st.number_input(
-            say("blades"), 1, 24, sample.blades if sample else 3, key=f"blades-{clip.key}"
-        )
-        top_rpm = top_speed(say, clip)
-    # The disc comes from the next section.
+    blades = st.number_input(
+        say("blades"), 1, 24, sample.blades if sample else 3, key=f"blades-{clip.key}"
+    )
+    top_rpm = top_speed(say, clip)
+    # The disc comes from the picture beside these fields.
     return SpeedSetup(capture_fps, int(blades), Disc(0, 0, 1), top_rpm, marker_colour)
 
 
@@ -190,30 +222,15 @@ def top_speed(say: Wording, clip: LoadedClip) -> float | None:
 
 
 def fan_area(say: Wording, clip: LoadedClip) -> Disc:
-    st.html(parts.step(3, say("step_area")))
     height, width = clip.picture.shape[:2]
     start = clip.found_disc or Disc(width / 2, height / 2, min(width, height) / 3)
     if clip.found_disc is None:
         st.html(parts.remark(say("area_not_found")))
-    # The circle on a sample is already checked, so the answer can move up the page.
-    with st.expander(say("area_help"), expanded=clip.sample is None):
-        picture_side, control_side = st.columns([1, 1])
-
-    def slider(name: str, low: float, high: float, value: float, tip: str | None = None) -> float:
-        value = min(max(round(value, 1), low), high)
-        return control_side.slider(
-            say(name), low, high, value, 0.5, key=f"{name}-{clip.key}", help=tip
-        )
-
-    disc = Disc(
-        cx=slider("centre_x", 0.0, 100.0, 100 * start.cx / width) * width / 100,
-        cy=slider("centre_y", 0.0, 100.0, 100 * start.cy / height) * height / 100,
-        radius=slider("radius", 5.0, 90.0, 100 * start.radius / width) * width / 100,
-        squash=slider("squash", 30.0, 100.0, 100 * start.squash, say("squash_help")) / 100,
-        tilt_deg=slider("tilt", 0.0, 180.0, start.tilt_deg),
+    st.write(say("area_help"))
+    shapes = widgets.placer(
+        say, clip.picture, {"disc": widgets.disc_shape(start)}, key=f"fan-{clip.key}"
     )
-    picture_side.image(parts.draw_disc(clip.picture, disc), channels="BGR", width="stretch")
-    return disc
+    return widgets.disc_from(shapes["disc"])
 
 
 def speed_section(
@@ -228,31 +245,48 @@ def speed_section(
     if visit.kept and visit.kept.clip_key != clip.key and result.possible:
         settled_rpm, kept_remark = second_clip(say, visit.kept, result)
 
-    st.html(parts.step(4, say("step_speed")))
-    st.html(parts.rating_plate(say, result, setup.blades, marker_mode, settled_rpm))
-    if kept_remark:
-        st.html(parts.remark(kept_remark))
-    if settled_rpm is not None:
-        sentence = "speed_sentence_mark" if marker_mode else "speed_sentence"
-        passes_hz = settled_rpm / 60 * repeats
-        st.write(say(sentence, passes_hz=passes_hz, blades=setup.blades, rpm=settled_rpm))
-        st.html(parts.small_print(say("uncertainty_sentence")))
-    elif result.verdict is Verdict.NOT_SURE:
-        sentences = list(dict.fromkeys(say.reason(reason) for reason in result.reasons))
-        st.html(parts.remark(*sentences))
-    elif not kept_remark:
-        several_speeds(say, visit, clip, setup, result, repeats)
-
-    st.html(parts.methods_table(say, result))
-    if result.rpm is not None:
-        pass_s = 60 / result.rpm / repeats
-        mark = parts.Mark(pass_s, say("one_pass", ms=1000 * pass_s), ruled=True)
-        # While several speeds fit, the time of one pass is not known either.
-        marks = [mark] if settled_rpm == result.rpm else []
-        st.html(
-            parts.strip_chart(say("trace_chart"), inspection.trace, say("seconds"), marks=marks)
-        )
+    answer_side, freeze_side = st.columns([5, 7], gap="large", vertical_alignment="center")
+    with answer_side:
+        facts = [_clip_fact(say, result)]
+        if settled_rpm is not None:
+            sentence = "speed_sentence_mark" if marker_mode else "speed_sentence"
+            passes_hz = settled_rpm / 60 * repeats
+            facts.insert(
+                0, say(sentence, passes_hz=passes_hz, blades=setup.blades, rpm=settled_rpm)
+            )
+        st.html(parts.answer(say, settled_rpm, result.uncertainty_rpm or 0.0, *facts))
+        if kept_remark:
+            st.html(parts.remark(kept_remark))
+        elif result.verdict is Verdict.NOT_SURE:
+            sentences = list(dict.fromkeys(say.reason(reason) for reason in result.reasons))
+            st.html(parts.remark(*sentences))
+        elif settled_rpm is None:
+            several_speeds(say, visit, clip, setup, result, repeats)
+    with freeze_side:
+        page = widgets.freeze_page(say, inspection)
+        if page is None:
+            st.image(clip.picture, channels="BGR", width="stretch")
+        else:
+            st.iframe(page)
+            st.write(say("freeze_help"))
     return settled_rpm
+
+
+def method_section(
+    say: Wording, setup: SpeedSetup, inspection: SpeedInspection, settled_rpm: float | None
+) -> None:
+    result = inspection.result
+    st.html(parts.methods_table(say, result))
+    if settled_rpm is not None:
+        st.html(parts.small_print(say("uncertainty_sentence")))
+    st.html(parts.small_print(say("freeze_limit")))
+    st.subheader(say("trace_chart"))
+    st.altair_chart(
+        parts.chart(inspection.trace, say("seconds"), say("brightness")), width="stretch"
+    )
+    if settled_rpm is not None:
+        repeats = 1 if setup.marker_colour else setup.blades
+        st.write(say("one_pass", ms=60_000 / settled_rpm / repeats))
 
 
 def several_speeds(
@@ -292,40 +326,40 @@ def second_clip(say: Wording, kept: KeptSpeeds, result: SpeedResult) -> tuple[fl
     return None, say("kept_several", speeds=_speed_list(shared))
 
 
-def freeze_section(say: Wording, inspection: SpeedInspection) -> None:
-    page = freeze_page(say, inspection)
-    if page is None:
-        return
-    st.html(parts.step(5, say("step_freeze")))
-    st.write(say("freeze_help"))
-    st.iframe(page)
-    st.html(parts.small_print(say("freeze_limit")))
-
-
 def body_section(
     say: Wording, visit: Visit, clip: LoadedClip, setup: SpeedSetup, rpm: float | None
 ) -> None:
-    st.html(parts.step(6, say("step_body")))
-    st.write(say("body_help"))
     height, width = clip.picture.shape[:2]
-    picture_side, control_side = st.columns([1, 1])
-    with control_side:
-        sample = clip.sample
-        body = _place_box(say, clip, "body_box", (sample and sample.body) or (0.4, 0.8, 0.12))
-        still = _place_box(say, clip, "still_box", (sample and sample.still) or (0.03, 0.8, 0.12))
-        ruler, length_mm = _place_ruler(say, width, height)
-    areas = {say("body_box"): body, say("still_box"): still}
-    picture_side.image(
-        parts.draw_areas(clip.picture, setup.disc, areas, ruler), channels="BGR", width="stretch"
-    )
+    sample = clip.sample
+    picture_side, words_side = st.columns([1, 1], gap="large")
+    with words_side:
+        st.write(say("body_help"))
+        ruled = st.checkbox(say("scale_use"))
+        length_mm = 0.0
+        if ruled:
+            st.write(say("scale_help"))
+            length_mm = st.number_input(say("scale_mm"), 1.0, 10_000.0, 100.0)
+        pressed = st.button(say("measure_body"), type="primary", width="stretch")
+    start = {
+        "disc": widgets.disc_shape(setup.disc),
+        "body": _box((sample and sample.body) or (0.4, 0.8, 0.12), width, height),
+        "still": _box((sample and sample.still) or (0.03, 0.8, 0.12), width, height),
+    }
+    if ruled:
+        level = 0.93 * height
+        start["ruler"] = {"x1": 0.4 * width, "y1": level, "x2": 0.6 * width, "y2": level}
+    with picture_side:
+        shapes = widgets.placer(say, clip.picture, start, key=f"boxes-{clip.key}", fixed_disc=True)
+    body, still = widgets.area_from(shapes["body"]), widgets.area_from(shapes["still"])
+    ruler = shapes.get("ruler")
 
-    placement = (body, still, ruler, length_mm, rpm)
+    placement = (body, still, str(ruler), length_mm, rpm)
     if visit.vibration_placement != placement:
         visit.forget_vibration()
 
     # The motor samples exist to show this section, so they do not wait for a click.
     ready = sample is not None and sample.body is not None and visit.vibration is None
-    if st.button(say("measure_body"), type="primary", width="stretch") or ready:
+    if pressed or ready:
         try:
             for name, area in (("body", body), ("still", still)):
                 if not area.fits(width, height):
@@ -333,17 +367,20 @@ def body_section(
             with st.spinner(say("reading_clip")):
                 visit.vibration = inspect_vibration(clip.source, clip.info, setup, body, still, rpm)
         except ClipProblem as problem:
-            st.html(parts.remark(say.reason(problem.reason)))
+            words_side.html(parts.remark(say.reason(problem.reason)))
             return
         if ruler is not None:
-            ruler_px = (ruler[1] - ruler[0]) / clip.info.analysis_scale
-            visit.vibration_mm_per_px = length_mm / ruler_px
+            length_px = math.hypot(ruler["x2"] - ruler["x1"], ruler["y2"] - ruler["y1"])
+            if length_px > 1:
+                visit.vibration_mm_per_px = length_mm * clip.info.analysis_scale / length_px
         visit.vibration_placement = placement
     if visit.vibration is not None:
-        show_vibration(say, visit.vibration, visit.vibration_mm_per_px)
+        with words_side:
+            movement_answer(say, visit.vibration, visit.vibration_mm_per_px)
+        movement_charts(say, visit.vibration, visit.vibration_mm_per_px)
 
 
-def show_vibration(say: Wording, reading: VibrationReading, mm_per_px: float | None) -> None:
+def movement_answer(say: Wording, reading: VibrationReading, mm_per_px: float | None) -> None:
     turning = reading.lines[0] if reading.lines else None
     if turning and turning.measurable:
         size = parts.amount(say, turning.amplitude_px, mm_per_px)
@@ -361,31 +398,34 @@ def show_vibration(say: Wording, reading: VibrationReading, mm_per_px: float | N
     else:
         st.write(say("body_no_speed"))
 
+
+def movement_charts(say: Wording, reading: VibrationReading, mm_per_px: float | None) -> None:
     scale = mm_per_px or 1.0
     unit = "mm" if mm_per_px else say("pixels")
     marks = [
-        parts.Mark(line.freq_hz, f"{line.multiple}×", line.amplitude_px * scale)
+        (line.freq_hz, line.amplitude_px * scale, f"{line.multiple}×")
         for line in reading.lines
         if line.measurable
     ]
-    st.html(
-        parts.strip_chart(
-            say("spectrum_chart"),
+    st.subheader(say("spectrum_chart"))
+    st.altair_chart(
+        parts.chart(
             parts.thin_out(reading.freqs_hz, reading.amplitude_px * scale),
             say("hertz"),
             unit,
             marks,
             parts.thin_out(reading.freqs_hz, reading.floor_px * scale),
             say("noise_floor"),
-        )
+        ),
+        width="stretch",
     )
     # Half a second is enough to see the shape of the movement.
     shown = reading.times_s <= 0.5
     points = zip(reading.times_s[shown], reading.shift_px[shown, 0] * scale, strict=True)
-    st.html(
-        parts.strip_chart(
-            say("movement_chart"), [(float(x), float(y)) for x, y in points], say("seconds"), unit
-        )
+    st.subheader(say("movement_chart"))
+    st.altair_chart(
+        parts.chart([(float(x), float(y)) for x, y in points], say("seconds"), unit),
+        width="stretch",
     )
     st.html(parts.small_print(say("camera_note", moved_px=reading.camera_range_px)))
     st.html(parts.small_print(say("body_compression")))
@@ -399,7 +439,6 @@ def card_section(
     result: SpeedResult,
     rpm: float | None,
 ) -> None:
-    st.html(parts.step(7, say("step_card")))
     if rpm is None:
         st.write(say("card_unsettled"))
         return
@@ -472,7 +511,7 @@ def make_card(
 
 
 def compare_section(say: Wording, visit: Visit, card: JobCard) -> None:
-    st.markdown(f"##### {say('log_heading')}")
+    st.subheader(say("log_heading"))
     earlier = visit.log.readings(card.machine)
     loaded = st.file_uploader(say("card_load"), ["json"])
     if loaded is not None:
@@ -526,33 +565,16 @@ def comparison_sentences(
     return sentences
 
 
-def _place_box(
-    say: Wording, clip: LoadedClip, name: str, start: tuple[float, float, float]
-) -> Area:
-    height, width = clip.picture.shape[:2]
-    left, top, size = (100 * share for share in start)
-    with st.expander(say(name), expanded=clip.sample is None):
-        left = st.slider(say("box_x"), 0.0, 100.0, left, 0.5, key=f"{name}-x-{clip.key}")
-        top = st.slider(say("box_y"), 0.0, 100.0, top, 0.5, key=f"{name}-y-{clip.key}")
-        size = st.slider(say("box_size"), 4.0, 40.0, size, 0.5, key=f"{name}-size-{clip.key}")
-    side = size / 100 * height
-    return Area(left / 100 * width, top / 100 * height, 2 * side, side)
+def _box(shares: tuple[float, float, float], width: int, height: int) -> dict[str, float]:
+    left, top, size = shares
+    return {"x": left * width, "y": top * height, "side": size * height}
 
 
-def _place_ruler(
-    say: Wording, width: int, height: int
-) -> tuple[tuple[float, float, float] | None, float]:
-    """A horizontal line over something of known length: left, right and height in pixels."""
-    if not st.checkbox(say("scale_use"), help=say("scale_help")):
-        return None, 0.0
-    left, right = st.slider(
-        f"{say('scale_left')} / {say('scale_right')}", 0.0, 100.0, (40.0, 60.0), 0.5
-    )
-    level = st.slider(say("scale_height"), 0.0, 100.0, 90.0, 0.5)
-    length_mm = st.number_input(say("scale_mm"), 1.0, 10_000.0, 100.0)
-    if right - left < 1:
-        return None, 0.0
-    return (left / 100 * width, right / 100 * width, level / 100 * height), length_mm
+def _clip_fact(say: Wording, result: SpeedResult) -> str:
+    if result.verdict is not Verdict.AGREED or result.clockwise is None:
+        return say("fact_limit", limit_rpm=result.limit_rpm)
+    direction = say("clockwise" if result.clockwise else "anticlockwise")
+    return say("fact_turning", direction=direction, limit_rpm=result.limit_rpm)
 
 
 def _clip_numbers(clip: LoadedClip) -> dict[str, float]:

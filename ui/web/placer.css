@@ -1,0 +1,7 @@
+.board { position: relative; touch-action: none; user-select: none; }
+svg { display: block; width: 100%; height: auto; border-radius: 4px; }
+.move { cursor: move; }
+.handle { cursor: grab; }
+g:focus { outline: none; }
+g:focus-visible .dot { stroke: #f7b500; stroke-width: 6; }
+text { font: 600 15px "Anek Latin", sans-serif; fill: #fff; }

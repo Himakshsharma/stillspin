@@ -23,8 +23,15 @@ Splitting the still area measures the error of this clip, with its own light and
 **The ruler for millimetres is a line placed by hand.** Guessing the scale from the fan's size would be wrong
 whenever the body is not in the same plane.
 
-**Turn the frames in the browser.** Making a new video on the server for each slider step took seconds. Sending 90
-small pictures once costs about 1.5 MB, and the slider then reacts at once.
+**Turn the frames in the browser.** Making a new video on the server for each step of the knob took seconds. Sending 90
+small pictures once costs about 1.5 MB, and the knob then reacts at once.
+
+**Drag shapes on the picture.** The first interface had five sliders for the circle and three for each box. Nobody thinks
+about a fan as "centre, 48.5%". `ui/web/placer.js` draws the shapes over the first frame, and each handle also moves with the
+arrow keys. It uses Streamlit's own component system, so there is no extra package and no build step.
+
+**A fan to play with on the first screen.** Aliasing is the reason for most "not sure" answers and hard to explain in
+words. The demo draws a frame only when its camera would take one, so the fan really does seem to stop or run backwards.
 
 **No temporary files.** PyAV can read the upload from memory, so there is nothing to clean up after a crash. The cost
 is that an upload stays in memory while its page is open. That is why the limit is 100 MB.
