@@ -36,6 +36,13 @@ _board = st.components.v2.component(
     "placer", html='<div class="board"></div>', css=_web("placer.css"), js=_web("placer.js")
 )
 
+_start_at_top = st.components.v2.component("start_at_top", js=_web("start_at_top.js"))
+
+
+def start_at_top(page: str) -> None:
+    """Scroll up when `page` differs from the one shown before."""
+    _start_at_top(key="start_at_top", data={"page": page}, height=1)
+
 
 def camera_demo(say: Wording) -> None:
     """A fan to play with, which shows why a camera can be fooled."""

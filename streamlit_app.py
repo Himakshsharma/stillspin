@@ -57,6 +57,9 @@ def main() -> None:
         )
     say = Wording(language)
 
+    with wall:
+        widgets.start_at_top(visit.clip.key if visit.clip else "home")
+
     if visit.clip is None:
         with wall:
             widgets.camera_demo(say)
