@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+venv/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+data/
+evaluation/clips/*
+!evaluation/clips/.gitkeep
+docs/interview-notes.md
+.streamlit/secrets.toml

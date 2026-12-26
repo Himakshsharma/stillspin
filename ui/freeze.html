@@ -1,0 +1,160 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Barlow"; font-weight: 400; src: url("app/static/barlow-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 600; src: url("app/static/barlow-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("app/static/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+  :root { --paper:#fffefa; --ink:#1c1f22; --pencil:#5b5f5c; --rule:#8d8f88; --orange:#ff6a13; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); font: 400 1rem/1.4 "Barlow", "Segoe UI", sans-serif; }
+  .bench { border: 2px solid var(--ink); background: var(--paper); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  canvas { display: block; width: 100%; height: auto; border-right: 1px solid var(--rule); }
+  .controls { padding: 1rem; display: flex; flex-direction: column; gap: .8rem; }
+  .label { font: 600 1.05rem/1.2 "Barlow Condensed", "Arial Narrow", sans-serif; color: var(--pencil); }
+  output { display: block; font-size: 2.9rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  output small { font: 600 1.3rem/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+  button { flex: 1 1 auto; min-height: 46px; padding: 0 .7rem; background: var(--paper); color: var(--ink); border: 1.5px solid var(--rule); cursor: pointer; font: 600 1.1rem/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+  button:hover { border-color: var(--ink); }
+  button[aria-pressed="true"] { background: var(--orange); border-color: var(--ink); }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  input[type=range] { appearance: none; width: 100%; height: 46px; margin: 0; background: transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height: 14px; border-bottom: 2px solid var(--ink); background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 10%); }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 38px; margin-top: -13px; background: var(--orange); border: 2px solid var(--ink); border-radius: 0; }
+  input[type=range]::-moz-range-track { height: 14px; border-bottom: 2px solid var(--ink); background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 10%); }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 36px; background: var(--orange); border: 2px solid var(--ink); border-radius: 0; }
+  p { margin: 0; color: var(--pencil); }
+  @media (max-width: 560px) { .bench { grid-template-columns: 1fr; } canvas { border-right: 0; border-bottom: 1px solid var(--rule); } }
+</style>
+<div class="bench">
+  <canvas id="view" role="img"></canvas>
+  <div class="controls">
+    <div class="row" id="modes"></div>
+    <div>
+      <label class="label" for="trial" id="trial-label"></label>
+      <output id="shown" for="trial"></output>
+      <input type="range" id="trial">
+    </div>
+    <div class="row" id="nudges"></div>
+    <div class="row" id="player"></div>
+    <div id="several" hidden><p id="several-text"></p><div class="row" id="others" style="margin-top:.5rem"></div></div>
+  </div>
+</div>
+<script type="application/json" id="clip">__CLIP__</script>
+<script>
+const clip = JSON.parse(document.getElementById("clip").textContent);
+const words = clip.words;
+const view = document.getElementById("view");
+const pen = view.getContext("2d");
+const trial = document.getElementById("trial");
+const FRAMES_PER_SECOND = 15;
+
+let turnedBack = true;
+let direction = clip.clockwise ? 1 : -1;
+let current = 0;
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function addButton(parent, text, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.addEventListener("click", action);
+  document.getElementById(parent).append(button);
+  return button;
+}
+
+function setTrial(rpm) {
+  trial.min = rpm - clip.reach;
+  trial.max = rpm + clip.reach;
+  trial.value = rpm;
+  draw();
+}
+
+function nudge(step) {
+  trial.value = Number(trial.value) + step;
+  draw();
+}
+
+// The same steps as back_matrix() in freeze.py: undo the ellipse, turn, put it back.
+function turnFan(angle) {
+  const { cx, cy, squash, tilt_deg } = clip.disc;
+  const tilt = tilt_deg * Math.PI / 180;
+  pen.translate(cx, cy);
+  pen.rotate(tilt); pen.scale(1, squash); pen.rotate(-tilt);
+  pen.rotate(-angle);
+  pen.rotate(tilt); pen.scale(1, 1 / squash); pen.rotate(-tilt);
+  pen.translate(-cx, -cy);
+}
+
+function draw() {
+  const picture = pictures[current];
+  document.getElementById("shown").innerHTML = Number(trial.value).toFixed(1) + " <small>RPM</small>";
+  if (!picture.complete) return;
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.drawImage(picture, 0, 0);
+  if (!turnedBack) return;
+  const { cx, cy, radius, squash, tilt_deg } = clip.disc;
+  pen.save();
+  pen.beginPath();
+  pen.ellipse(cx, cy, radius, radius * squash, tilt_deg * Math.PI / 180, 0, 2 * Math.PI);
+  pen.clip();
+  turnFan(direction * trial.value / 60 * 2 * Math.PI * clip.times_s[current]);
+  pen.drawImage(picture, 0, 0);
+  pen.restore();
+}
+
+function advance() {
+  current = (current + 1) % pictures.length;
+  draw();
+}
+
+function setMode(on) {
+  turnedBack = on;
+  frozenButton.setAttribute("aria-pressed", on);
+  filmedButton.setAttribute("aria-pressed", !on);
+  draw();
+}
+
+function setPlaying(on) {
+  playing = on;
+  playButton.textContent = on ? words.pause : words.play;
+}
+
+const frozenButton = addButton("modes", words.on, () => setMode(true));
+const filmedButton = addButton("modes", words.off, () => setMode(false));
+for (const step of [-1, -0.1, 0.1, 1]) {
+  addButton("nudges", (step > 0 ? "+" : "\u2212") + Math.abs(step), () => nudge(step));
+}
+addButton("nudges", words.reset, () => { direction = clip.clockwise ? 1 : -1; setTrial(clip.rpm); });
+const playButton = addButton("player", "", () => setPlaying(!playing));
+addButton("player", words.step, () => { setPlaying(false); advance(); });
+
+document.getElementById("trial-label").textContent = words.trial;
+view.setAttribute("aria-label", words.title);
+trial.step = 0.1;
+trial.addEventListener("input", draw);
+
+if (clip.others.length > 1) {
+  document.getElementById("several").hidden = false;
+  document.getElementById("several-text").textContent = words.several;
+  for (const other of clip.others) {
+    addButton("others", Math.round(other.rpm), () => {
+      direction = other.clockwise ? 1 : -1;
+      setTrial(other.rpm);
+    });
+  }
+}
+
+view.width = clip.width;
+view.height = clip.height;
+const pictures = clip.pictures.map((jpeg) => {
+  const picture = new Image();
+  picture.src = "data:image/jpeg;base64," + jpeg;
+  return picture;
+});
+pictures[0].addEventListener("load", draw);
+setPlaying(playing);
+setMode(true);
+setTrial(clip.rpm);
+setInterval(() => { if (playing) advance(); }, 1000 / FRAMES_PER_SECOND);
+</script>

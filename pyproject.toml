@@ -1,0 +1,29 @@
+[project]
+name = "stillspin"
+version = "1.0.0"
+description = "Measure the speed and vibration of a rotating machine from a phone video"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4", "RET", "PT", "N", "ERA"]
+
+ignore = ["N818"]  # ClipProblem reads better than ClipProblemError
+
+[tool.ruff.lint.per-file-ignores]
+"ui/print_sheet.py" = ["E501"]
+
+[tool.mypy]
+packages = ["stillspin", "ui", "synth", "evaluation"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "cv2.*"
+ignore_missing_imports = true

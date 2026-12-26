@@ -1,0 +1,38 @@
+# Decisions
+
+**Ask for the fastest possible speed.** A clip can never rule out faster speeds that look the same. The choice
+was between hiding that, always answering "not sure", or asking for one fact that is printed on most rating
+plates. If the user enters a wrong top speed, the result can still be wrong. This is the largest remaining risk.
+
+**All three methods must answer.** A majority vote would answer more often. But methods 1 and 2 share their input,
+so two against one would often be one mistake counted twice.
+
+**No confidence percentage.** There is no honest way to calculate one here. The uncertainty is two differences
+that anyone can check from the table on the page.
+
+**Average along an arc, instead of filtering in time.** The first version read single points. A 2-blade fan at
+400 RPM filmed at 30 fps then gave 100 RPM with autocorrelation, because folded harmonics made the pattern repeat only
+every fourth blade. Averaging over half a blade gap fixed the cause.
+
+**Lucas-Kanade instead of phase correlation for vibration.** Phase correlation over a small patch tends to pull
+towards whole pixels. The tracker here recovers a 0.5 px movement within 5% on uncompressed frames.
+
+**Noise floor from two halves of the wall.** A fixed threshold in pixels would be wrong for every other phone.
+Splitting the still area measures the error of this clip, with its own light and compression.
+
+**The ruler for millimetres is a line placed by hand.** Guessing the scale from the fan's size would be wrong
+whenever the body is not in the same plane.
+
+**Turn the frames in the browser.** Making a new video on the server for each slider step took seconds. Sending 90
+small pictures once costs about 1.5 MB, and the slider then reacts at once.
+
+**No temporary files.** PyAV can read the upload from memory, so there is nothing to clean up after a crash. The cost
+is that an upload stays in memory while its page is open. That is why the limit is 100 MB.
+
+**Job card files instead of accounts.** The hosted app forgets everything on restart. A file that the user keeps
+needs no login and no database. Locally the log is an SQLite file.
+
+**Sentences live in one TOML file.** The package returns short keys such as `methods_disagree`. This keeps the package
+free of Streamlit and makes a second language possible without touching the code.
+
+**Classical methods only.** A trained model would need many labelled clips and could not explain a wrong answer.

@@ -1,0 +1,57 @@
+# One table for each clip on the first screen. Add a real clip by copying it into
+# this folder and adding a table. Set kind = "recorded" for a real one.
+# Areas are shares of the picture: left, top and height. The width is twice the height.
+
+[[sample]]
+file = "ceiling-fan-60fps.mp4"
+kind = "generated"
+title = "Ceiling fan"
+detail = "60 fps, seen from the side"
+machine = "Sample ceiling fan"
+capture_fps = 60
+blades = 3
+top_rpm = 400
+
+[[sample]]
+file = "table-fan-slow-motion.mp4"
+kind = "generated"
+title = "Table fan"
+detail = "240 fps slow motion"
+machine = "Sample table fan"
+capture_fps = 240
+blades = 3
+top_rpm = 1500
+
+[[sample]]
+file = "motor-healthy.mp4"
+kind = "generated"
+title = "Motor, first visit"
+detail = "240 fps, with body movement"
+machine = "Sample motor"
+capture_fps = 240
+blades = 3
+top_rpm = 3000
+body = [0.39, 0.80, 0.15]
+still = [0.04, 0.80, 0.15]
+
+[[sample]]
+file = "motor-later.mp4"
+kind = "generated"
+title = "Same motor, later"
+detail = "shakes more than before"
+machine = "Sample motor"
+capture_fps = 240
+blades = 3
+top_rpm = 3000
+body = [0.39, 0.80, 0.15]
+still = [0.04, 0.80, 0.15]
+
+[[sample]]
+file = "exhaust-fan-30fps.mp4"
+kind = "generated"
+title = "Exhaust fan"
+detail = "30 fps, too slow to be sure"
+machine = "Sample exhaust fan"
+capture_fps = 30
+blades = 4
+top_rpm = 1500
