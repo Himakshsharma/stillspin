@@ -3,7 +3,9 @@
 <style>
   @font-face { font-family: "Anek Latin"; src: url("app/static/anek-latin.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; }
   * { box-sizing: border-box; }
-  body { margin: 0; color: #12211c; font: 400 1rem/1.45 "Anek Latin", "Segoe UI", sans-serif; }
+  /* The frame is as tall as the page. Windows display scaling can round it one pixel short. */
+  html { overflow: hidden; }
+  body { margin: 0; padding-bottom: 4px; color: #12211c; font: 400 1rem/1.45 "Anek Latin", "Segoe UI", sans-serif; }
   .bench { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; padding: 4px; }
   canvas { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 6px solid #0f5a47; background: #fff; }
   .knob { width: 78%; margin: 0 auto; }
