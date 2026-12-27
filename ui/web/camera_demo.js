@@ -1,4 +1,4 @@
-// A ceiling fan seen through a camera. It is drawn only when the camera takes a frame.
+// A fan seen through a camera. It is drawn only when the camera takes a frame.
 const BLADES = 3;
 
 export default function ({ data, parentElement }) {
@@ -19,9 +19,7 @@ export default function ({ data, parentElement }) {
   let lastFrame = null;
   let timer = null;
 
-  const knob = makeKnob(find(".knob"), {
-    min: 0, max: 700, value: 190, step: 5, label: words.knob, onChange: report,
-  });
+  const slider = find(".speed input");
 
   function seenRpm(rpm) {
     // The blade pattern repeats every third of a turn, so only the remainder is visible.
@@ -30,7 +28,7 @@ export default function ({ data, parentElement }) {
   }
 
   function report() {
-    const real = Math.round(knob.value);
+    const real = Number(slider.value);
     const seen = seenRpm(real);
     const speed = Math.abs(seen);
     find(".real").textContent = `${real} RPM`;
@@ -45,49 +43,56 @@ export default function ({ data, parentElement }) {
 
   function draw() {
     pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.clearRect(0, 0, 880, 880);
-    pen.translate(440, 440);
+    pen.clearRect(0, 0, 880, 660);
+    pen.translate(440, 330);
+    pen.beginPath();
+    pen.arc(0, 0, 262, 0, 2 * Math.PI);
+    pen.fillStyle = "#24433f";
+    pen.fill();
+    pen.lineWidth = 12;
+    pen.strokeStyle = "#102220";
+    pen.stroke();
     pen.save();
     pen.rotate(turns * 2 * Math.PI);
     for (let blade = 0; blade < BLADES; blade += 1) {
       pen.save();
       pen.rotate((blade * 2 * Math.PI) / BLADES);
-      pen.fillStyle = "#12211c";
-      pen.fillRect(60, -16, 90, 32);
       pen.beginPath();
-      pen.moveTo(135, -36);
-      pen.lineTo(392, -66);
-      pen.quadraticCurveTo(428, -60, 428, -20);
-      pen.lineTo(424, 34);
-      pen.quadraticCurveTo(420, 60, 392, 60);
-      pen.lineTo(135, 36);
+      pen.moveTo(34, -26);
+      pen.lineTo(212, -50);
+      pen.quadraticCurveTo(244, -44, 244, -6);
+      pen.lineTo(242, 26);
+      pen.quadraticCurveTo(236, 58, 210, 62);
+      pen.lineTo(34, 30);
       pen.closePath();
       pen.fillStyle = "#ffffff";
       pen.fill();
-      pen.lineWidth = 5;
-      pen.strokeStyle = "#0f5a47";
-      pen.stroke();
-      pen.beginPath();
-      pen.moveTo(150, 0);
-      pen.lineTo(400, -2);
-      pen.lineWidth = 3;
-      pen.stroke();
       if (taped && blade === 0) {
-        pen.fillStyle = "#c92a22";
-        pen.fillRect(318, -57, 44, 114);
+        pen.fillStyle = "#ff5a4f";
+        pen.fillRect(166, -42, 36, 96);
       }
       pen.restore();
     }
     pen.restore();
     pen.beginPath();
-    pen.arc(0, 0, 88, 0, 2 * Math.PI);
-    pen.fillStyle = "#0f5a47";
+    pen.arc(0, 0, 50, 0, 2 * Math.PI);
+    pen.fillStyle = "#ffd33d";
     pen.fill();
-    pen.beginPath();
-    pen.arc(0, 0, 58, 0, 2 * Math.PI);
-    pen.lineWidth = 4;
-    pen.strokeStyle = "#c6dfcd";
-    pen.stroke();
+    drawFinder();
+  }
+
+  function drawFinder() {
+    const half = 306;
+    const arm = 76;
+    pen.lineWidth = 8;
+    pen.strokeStyle = "#ffffff";
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pen.beginPath();
+      pen.moveTo(x * (half - arm), y * half);
+      pen.lineTo(x * half, y * half);
+      pen.lineTo(x * half, y * (half - arm));
+      pen.stroke();
+    }
   }
 
   function tick(now) {
@@ -98,7 +103,7 @@ export default function ({ data, parentElement }) {
       lastFrame += (frames * 1000) / fps;
       if (now - lastFrame > 500) lastFrame = now;
       // Showing every camera frame as one step keeps the trick exact on any screen.
-      turns = (turns + (knob.value / 60 / fps) * (frames > 4 ? 1 : frames)) % 1;
+      turns = (turns + (slider.value / 60 / fps) * (frames > 4 ? 1 : frames)) % 1;
       draw();
     }
     timer = requestAnimationFrame(tick);
@@ -125,11 +130,13 @@ export default function ({ data, parentElement }) {
     find(".rates").append(button);
   }
   find(".tape input").addEventListener("change", (event) => { taped = event.target.checked; draw(); });
+  slider.addEventListener("input", report);
   find(".play").addEventListener("click", () => setPlaying(!playing));
 
   parentElement.reword = (next) => {
     words = next;
     find("h2").textContent = words.title;
+    find(".speed span").textContent = words.speed;
     find(".real-name").textContent = words.real;
     find(".seen-name").textContent = words.seen;
     find(".tape span").textContent = words.tape;
@@ -142,6 +149,6 @@ export default function ({ data, parentElement }) {
   find(".play").hidden = !reduced;
   draw();
   setPlaying(playing);
-  parentElement.stop = () => { cancelAnimationFrame(timer); parentElement.ready = false; find(".knob").replaceChildren(); find(".rates").replaceChildren(); };
+  parentElement.stop = () => { cancelAnimationFrame(timer); parentElement.ready = false; find(".rates").replaceChildren(); };
   return parentElement.stop;
 }

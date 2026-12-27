@@ -1,15 +1,17 @@
 <div class="demo">
-  <canvas width="880" height="880" role="img"></canvas>
+  <canvas width="880" height="660" role="img"></canvas>
   <div class="panel">
     <h2></h2>
-    <div class="knob"></div>
+    <label class="speed"><span></span><input type="range" min="0" max="700" step="5" value="190"></label>
     <dl>
       <div><dt class="real-name"></dt><dd class="real"></dd></div>
       <div><dt class="seen-name"></dt><dd class="seen"></dd></div>
     </dl>
     <p class="verdict" aria-live="polite"></p>
-    <div class="row rates" role="group"></div>
-    <label class="tape"><input type="checkbox"> <span></span></label>
-    <button type="button" class="play" hidden></button>
+    <div class="row">
+      <div class="rates" role="group"></div>
+      <label class="tape"><input type="checkbox"> <span></span></label>
+      <button type="button" class="play" hidden></button>
+    </div>
   </div>
 </div>

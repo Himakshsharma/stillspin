@@ -1,52 +1,66 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: "Anek Latin"; src: url("app/static/anek-latin.woff2") format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; }
+  @font-face { font-family: "Chakra Petch"; src: url("app/static/chakra-petch-500.woff2") format("woff2"); font-weight: 500; }
+  @font-face { font-family: "Chakra Petch"; src: url("app/static/chakra-petch-700.woff2") format("woff2"); font-weight: 700; }
   * { box-sizing: border-box; }
   /* The frame is as tall as the page. Windows display scaling can round it one pixel short. */
   html { overflow: hidden; }
-  body { margin: 0; padding-bottom: 4px; color: #12211c; font: 400 1rem/1.45 "Anek Latin", "Segoe UI", sans-serif; }
-  .bench { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; padding: 4px; }
-  canvas { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 6px solid #0f5a47; background: #fff; }
-  .knob { width: 78%; margin: 0 auto; }
-  .knob svg { display: block; width: 100%; touch-action: none; cursor: grab; }
-  .knob svg:active { cursor: grabbing; }
-  .knob svg:focus { outline: none; }
-  .knob svg:focus-visible, button:focus-visible { outline: 3px solid #12211c; outline-offset: 2px; }
-  .trial { text-align: center; margin: 0 0 .6rem; color: #35504a; }
-  .trial output { display: block; font-size: 2.3rem; line-height: 1.05; font-weight: 700; color: #12211c; font-variant-numeric: tabular-nums; }
-  .row { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
-  button { flex: 1 1 auto; min-height: 44px; padding: 0 .6rem; background: transparent; color: #12211c; border: 1.5px solid #0f5a47; border-radius: 4px; cursor: pointer; font: inherit; font-weight: 600; }
-  button[aria-pressed="true"] { background: #0f5a47; color: #fff; }
-  p { margin: 0 0 .5rem; }
-  #several { grid-column: 1 / -1; }
-  @media (max-width: 480px) { .bench { grid-template-columns: 1fr; gap: 1rem; } .knob { width: 46%; } canvas { width: 88%; margin: 0 auto; } }
+  body { margin: 0; padding-bottom: 4px; color: #fff; font: 500 1rem/1.45 "Chakra Petch", "Segoe UI", sans-serif; }
+  .camera { background: #102220; border-radius: 4px; overflow: hidden; }
+  canvas { display: block; width: 100%; height: auto; }
+  .strip { padding: .9rem 1.1rem 1rem; }
+  .trial { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .trial output { font-size: 1.7rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ffd33d; cursor: pointer; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
+  button { flex: 1 1 auto; min-height: 44px; padding: 0 .7rem; background: transparent; color: #fff; border: 2px solid #fff; border-radius: 4px; cursor: pointer; font: inherit; font-weight: 700; }
+  button[aria-pressed="true"] { background: #fff; color: #102220; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #5cc8ff; outline-offset: 2px; }
+  p { margin: .7rem 0 0; }
 </style>
-<div class="bench">
+<div class="camera">
   <canvas id="view" role="img"></canvas>
-  <div>
-    <div class="knob" id="knob"></div>
-    <p class="trial"><output id="shown"></output><span id="trial-label"></span></p>
+  <div class="strip">
+    <div class="trial"><label for="speed" id="trial-label"></label><output id="shown" for="speed"></output></div>
+    <input id="speed" type="range" step="0.1">
+    <div id="state" aria-live="polite"></div>
     <div class="row" id="nudges"></div>
     <div class="row" id="modes"></div>
-    <div class="row" id="player"></div>
+    <div id="several" hidden><p id="several-text"></p><div class="row" id="others"></div></div>
   </div>
-  <div id="several" hidden><p id="several-text"></p><div class="row" id="others"></div></div>
 </div>
 <script type="application/json" id="clip">__CLIP__</script>
 <script>
-__KNOB__
 const clip = JSON.parse(document.getElementById("clip").textContent);
 const words = clip.words;
 const view = document.getElementById("view");
+const slider = document.getElementById("speed");
 const pen = view.getContext("2d");
 const FRAMES_PER_SECOND = 15;
+const VIEW_WIDTH = 960;
+const VIEW_HEIGHT = 720;
+const DOT_COLOURS = ["#ff5a4f", "#ffd33d", "#5cc8ff", "#ffffff", "#7be495"];
+const DOT_PLACE = 0.74;
 
 let turnedBack = true;
 let direction = clip.clockwise ? 1 : -1;
+let measured = clip.rpm;
 let current = 0;
+let firstDot = null;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let playing = !reduced;
+
+const disc = { ...clip.disc, tilt: clip.disc.tilt_deg * Math.PI / 180 };
+// Show the fan with some wall around it, whatever the shape of the video.
+const wide = Math.min(clip.width, disc.radius * 3.2, clip.height * VIEW_WIDTH / VIEW_HEIGHT);
+const high = wide * VIEW_HEIGHT / VIEW_WIDTH;
+const left = Math.min(clip.width - wide, Math.max(0, disc.cx - wide / 2));
+const top_ = Math.min(clip.height - high, Math.max(0, disc.cy - high / 2));
+const zoom = VIEW_WIDTH / wide;
+
+view.width = VIEW_WIDTH;
+view.height = VIEW_HEIGHT;
 
 function addButton(parent, text, action) {
   const button = document.createElement("button");
@@ -57,18 +71,17 @@ function addButton(parent, text, action) {
   return button;
 }
 
-view.width = clip.width;
-view.height = clip.height;
 const pictures = clip.pictures.map((jpeg) => {
   const picture = new Image();
   picture.src = "data:image/jpeg;base64," + jpeg;
   return picture;
 });
 
+const turnAt = (time_s) => direction * Number(slider.value) / 60 * 2 * Math.PI * time_s;
+
 // The same steps as back_matrix() in freeze.py: undo the ellipse, turn, put it back.
 function turnFan(angle) {
-  const { cx, cy, squash, tilt_deg } = clip.disc;
-  const tilt = tilt_deg * Math.PI / 180;
+  const { cx, cy, squash, tilt } = disc;
   pen.translate(cx, cy);
   pen.rotate(tilt); pen.scale(1, squash); pen.rotate(-tilt);
   pen.rotate(-angle);
@@ -76,25 +89,111 @@ function turnFan(angle) {
   pen.translate(-cx, -cy);
 }
 
+// Where a point of the fan lies in the picture, if the fan is seen at a slant.
+function onPicture(angle, distance) {
+  const across = distance * Math.cos(angle - disc.tilt);
+  const down = distance * Math.sin(angle - disc.tilt) * disc.squash;
+  return [
+    disc.cx + across * Math.cos(disc.tilt) - down * Math.sin(disc.tilt),
+    disc.cy + across * Math.sin(disc.tilt) + down * Math.cos(disc.tilt),
+  ];
+}
+
+// The angle of one blade in the first picture, from the part of the ring that repeats once per blade.
+function findBlade() {
+  const sheet = document.createElement("canvas");
+  sheet.width = clip.width;
+  sheet.height = clip.height;
+  const ink = sheet.getContext("2d", { willReadFrequently: true });
+  ink.drawImage(pictures[0], 0, 0);
+  const { data } = ink.getImageData(0, 0, clip.width, clip.height);
+  const ring = [];
+  for (let degree = 0; degree < 360; degree += 1) {
+    let light = 0;
+    for (const place of [0.6, 0.7, 0.8]) {
+      const [x, y] = onPicture(degree * Math.PI / 180, place * disc.radius).map(Math.round);
+      const at = 4 * (y * clip.width + x);
+      light += (data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0);
+    }
+    ring.push(light);
+  }
+  const average = ring.reduce((sum, light) => sum + light, 0) / ring.length;
+  let along = 0;
+  let across = 0;
+  let lean = 0;
+  ring.forEach((light, degree) => {
+    const angle = clip.marks * degree * Math.PI / 180;
+    along += (light - average) * Math.cos(angle);
+    across += (light - average) * Math.sin(angle);
+    lean += (light - average) ** 3;
+  });
+  // Blades are narrower than the gaps on most fans, so they are the rarer brightness.
+  return (Math.atan2(across, along) + (lean < 0 ? Math.PI : 0)) / clip.marks;
+}
+
+function drawFinder() {
+  const { cx, cy, radius, squash, tilt } = disc;
+  const halfWide = Math.min(1.08 * radius * Math.hypot(Math.cos(tilt), squash * Math.sin(tilt)), wide / 2 - 4 / zoom);
+  const halfHigh = Math.min(1.08 * radius * Math.hypot(Math.sin(tilt), squash * Math.cos(tilt)), high / 2 - 4 / zoom);
+  const arm = 0.25 * radius;
+  pen.lineWidth = 5 / zoom;
+  pen.strokeStyle = "#ffffff";
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    pen.beginPath();
+    pen.moveTo(cx + x * (halfWide - arm), cy + y * halfHigh);
+    pen.lineTo(cx + x * halfWide, cy + y * halfHigh);
+    pen.lineTo(cx + x * halfWide, cy + y * (halfHigh - arm));
+    pen.stroke();
+  }
+}
+
+function drawDots(time_s) {
+  firstDot ??= findBlade();
+  const turned = turnAt(turnedBack ? -clip.times_s[0] : time_s - clip.times_s[0]);
+  for (let mark = 0; mark < clip.marks; mark += 1) {
+    const [x, y] = onPicture(firstDot + turned + mark * 2 * Math.PI / clip.marks, DOT_PLACE * disc.radius);
+    pen.beginPath();
+    pen.arc(x, y, 13 / zoom, 0, 2 * Math.PI);
+    pen.fillStyle = DOT_COLOURS[mark % DOT_COLOURS.length];
+    pen.fill();
+    pen.lineWidth = 4 / zoom;
+    pen.strokeStyle = "#102220";
+    pen.stroke();
+  }
+}
+
 function draw() {
   const picture = pictures[current];
-  document.getElementById("shown").textContent = knob.value.toFixed(1) + " RPM";
-  if (!picture.complete) return;
-  pen.setTransform(1, 0, 0, 1, 0, 0);
+  if (!picture.complete || !pictures[0].complete) return;
+  pen.setTransform(zoom, 0, 0, zoom, -left * zoom, -top_ * zoom);
   pen.drawImage(picture, 0, 0);
-  if (!turnedBack) return;
-  const { cx, cy, radius, squash, tilt_deg } = clip.disc;
-  pen.save();
-  pen.beginPath();
-  pen.ellipse(cx, cy, radius, radius * squash, tilt_deg * Math.PI / 180, 0, 2 * Math.PI);
-  pen.clip();
-  turnFan(direction * knob.value / 60 * 2 * Math.PI * clip.times_s[current]);
-  pen.drawImage(picture, 0, 0);
-  pen.restore();
+  if (turnedBack) {
+    pen.save();
+    pen.beginPath();
+    pen.ellipse(disc.cx, disc.cy, disc.radius, disc.radius * disc.squash, disc.tilt, 0, 2 * Math.PI);
+    pen.clip();
+    turnFan(turnAt(clip.times_s[current]));
+    pen.drawImage(picture, 0, 0);
+    pen.restore();
+  }
+  drawDots(clip.times_s[current]);
+  drawFinder();
+}
+
+function report() {
+  const off = Number(slider.value) - measured;
+  document.getElementById("shown").textContent = Number(slider.value).toFixed(1) + " RPM";
+  document.getElementById("state").textContent = Math.abs(off) < 0.05 ? words.same : off < 0 ? words.ahead : words.behind;
+  // Moving the slider while watching the plain film would seem to do nothing.
+  if (turnedBack) draw(); else setMode(true);
 }
 
 function setTrial(rpm) {
-  knob.setRange(rpm - clip.reach, rpm + clip.reach, rpm);
+  measured = rpm;
+  slider.min = (rpm - clip.reach).toFixed(1);
+  slider.max = (rpm + clip.reach).toFixed(1);
+  slider.value = rpm.toFixed(1);
+  report();
 }
 
 function advance() {
@@ -114,20 +213,18 @@ function setPlaying(on) {
   playButton.textContent = on ? words.pause : words.play;
 }
 
-const knob = makeKnob(document.getElementById("knob"), {
-  min: clip.rpm - clip.reach, max: clip.rpm + clip.reach, value: clip.rpm, step: 0.1, label: words.trial,
-  // Turning the knob while watching the plain film would seem to do nothing.
-  onChange: () => { if (turnedBack) draw(); else setMode(true); },
-});
 for (const step of [-1, -0.1, 0.1, 1]) {
-  addButton("nudges", (step > 0 ? "+" : "\u2212") + Math.abs(step), () => knob.set(knob.value + step));
+  addButton("nudges", (step > 0 ? "+" : "\u2212") + Math.abs(step), () => {
+    slider.value = Number(slider.value) + step;
+    report();
+  });
 }
+addButton("nudges", words.reset, () => { direction = clip.clockwise ? 1 : -1; setTrial(clip.rpm); });
 const frozenButton = addButton("modes", words.on, () => setMode(true));
 const filmedButton = addButton("modes", words.off, () => setMode(false));
-addButton("player", words.reset, () => { direction = clip.clockwise ? 1 : -1; setTrial(clip.rpm); });
-const playButton = addButton("player", "", () => setPlaying(!playing));
+const playButton = addButton("modes", "", () => setPlaying(!playing));
 // With reduced motion nothing plays by itself, so offer a way to go frame by frame.
-if (reduced) addButton("player", words.step, () => { setPlaying(false); advance(); });
+if (reduced) addButton("modes", words.step, () => { setPlaying(false); advance(); });
 
 document.getElementById("trial-label").textContent = words.trial;
 view.setAttribute("aria-label", words.title);
@@ -143,8 +240,10 @@ if (clip.others.length > 1) {
   }
 }
 
-pictures[0].addEventListener("load", draw);
+slider.addEventListener("input", report);
+for (const picture of [pictures[0], pictures.at(-1)]) picture.addEventListener("load", draw);
 setPlaying(playing);
 setMode(true);
+setTrial(clip.rpm);
 setInterval(() => { if (playing) advance(); }, 1000 / FRAMES_PER_SECOND);
 </script>

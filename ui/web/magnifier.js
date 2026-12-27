@@ -27,17 +27,17 @@ export default function ({ data, parentElement }) {
     const dy = shifts[step][1] * enlarge * zoom;
     pen.globalAlpha = 1;
     pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
-    pen.fillStyle = "rgb(255 255 255 / 55%)";
+    pen.fillStyle = "rgb(16 34 32 / 60%)";
     pen.fillRect(0, 0, canvas.width, canvas.height);
     // The dashed frame stays where the machine rests, so that the movement has a reference.
     pen.setLineDash([10, 8]);
     pen.lineWidth = 3;
-    pen.strokeStyle = "#12211c";
+    pen.strokeStyle = "#ffffff";
     pen.strokeRect(left, top, wide, high);
     pen.setLineDash([]);
     pen.drawImage(picture, box[0], box[1], box[2], box[3], left + dx, top + dy, wide, high);
     pen.lineWidth = 5;
-    pen.strokeStyle = "#c92a22";
+    pen.strokeStyle = "#ffd33d";
     pen.strokeRect(left + dx, top + dy, wide, high);
   }
 

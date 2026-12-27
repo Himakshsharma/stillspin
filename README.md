@@ -24,7 +24,7 @@ record instead.
 
 ## Four pages
 
-- **Speed:** the RPM, and the freeze check to see it with your own eyes.
+- **Speed:** the RPM, and the freeze check to see it with your own eyes. A coloured dot rides on each blade.
 - **Shaking:** how far the body moves, played back enlarged and slowed down.
 - **What changed:** a reading from before next to one from now, of the same machine.
 - **How accurate:** real tests against a tachometer, and a comparison of the methods.
@@ -39,7 +39,7 @@ Python 3.12 or newer.
     streamlit run streamlit_app.py
 
 Five generated samples open with one click, and the home page has a fan to play with that shows how a camera gets
-fooled. For your own clip, read the
+fooled. You can upload a clip or film one in the browser. Read the
 [recording guide](docs/recording-guide.md) first. The frame rate matters more than anything else.
 
 Tests and checks:
@@ -138,7 +138,7 @@ comparison with an earlier reading of the same machine, and published errors.
       store.py            the machine log, plain SQL
     ui/                 page parts, wording in two languages
       flow/               one file for each page
-      web/                camera demo, freeze check, magnifier, shapes to drag (plain JavaScript)
+      web/                camera demo, recorder, freeze check, magnifier, shapes to drag (plain JavaScript)
     synth/              generated clips with known answers
     evaluation/         scripts and result files
     docs/               how it works, recording guide, evaluation, decisions
@@ -149,4 +149,4 @@ The live app runs there. To host your own copy, push the repository, choose `str
 Python 3.13. Nothing else is needed. The hosted app keeps the log only while the page is open, so visitors download
 their job card and their test log. Uploads stay in memory and are never written to disk.
 
-The typeface is Anek Latin by Ek Type, under the SIL Open Font License (`static/Anek-LICENSE.txt`).
+The typeface is Chakra Petch by Cadson Demak, under the SIL Open Font License (`static/ChakraPetch-LICENSE.txt`).

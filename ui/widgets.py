@@ -4,6 +4,7 @@ import base64
 import json
 from collections.abc import Mapping
 from dataclasses import asdict
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -11,16 +12,19 @@ import cv2
 import numpy as np
 import streamlit as st
 
-from stillspin.inspection import SpeedInspection
+from stillspin.inspection import SpeedInspection, SpeedSetup
 from stillspin.region import Area, Disc
 from stillspin.vibration import VibrationReading
 from stillspin.video import Image
 from ui.visit import LoadedClip
 from ui.wording import Wording
 
-# The knob covers this share of the speed on each side, and at least 10 RPM.
-KNOB_SHARE = 0.02
-KNOB_LEAST_RPM = 10.0
+# The slider covers this share of the speed on each side, and at least 10 RPM.
+TRIAL_SHARE = 0.02
+TRIAL_LEAST_RPM = 10.0
+
+# Enough turns of a slow ceiling fan, and still a small file.
+RECORDED_S = 8
 
 # One second holds many turns, and playing it ten times slower still loops soon.
 MAGNIFIED_S = 1.0
@@ -37,7 +41,7 @@ _demo = st.components.v2.component(
     "camera_demo",
     html=_web("camera_demo.html"),
     css=_web("camera_demo.css"),
-    js=f"{_web('knob.js')}\n{_web('camera_demo.js')}",
+    js=_web("camera_demo.js"),
 )
 _board = st.components.v2.component(
     "placer", html='<div class="board"></div>', css=_web("placer.css"), js=_web("placer.js")
@@ -48,6 +52,9 @@ _magnifier = st.components.v2.component(
     html=_web("magnifier.html"),
     css=_web("magnifier.css"),
     js=_web("magnifier.js"),
+)
+_recorder = st.components.v2.component(
+    "recorder", html=_web("recorder.html"), css=_web("recorder.css"), js=_web("recorder.js")
 )
 _start_at_top = st.components.v2.component("start_at_top", js=_web("start_at_top.js"))
 
@@ -61,7 +68,7 @@ def camera_demo(say: Wording) -> None:
     """A fan to play with, which shows why a camera can be fooled."""
     words = {
         "title": say("demo_title"),
-        "knob": say("demo_knob"),
+        "speed": say("demo_speed"),
         "real": say("demo_real"),
         "seen": say("demo_seen"),
         "rate": say("demo_rate"),
@@ -76,6 +83,27 @@ def camera_demo(say: Wording) -> None:
         "pause": say("freeze_pause"),
     }
     _demo(key="camera_demo", data={"words": words})
+
+
+def recorder(say: Wording) -> BytesIO | None:
+    """Film with the camera of this device. Returns the video once, when it is complete."""
+    recorded = _recorder(
+        key="recorder",
+        data={
+            "seconds": RECORDED_S,
+            "words": {
+                "open": say("camera_open"),
+                "record": say("camera_record", seconds=RECORDED_S),
+                "close": say("camera_close"),
+                "rate": say("camera_rate", fps="{fps}"),
+                "sending": say("reading_clip"),
+                "refused": say("camera_refused"),
+                "unsupported": say("camera_unsupported"),
+            },
+        },
+        on_clip_change=_nothing,
+    )
+    return BytesIO(base64.b64decode(recorded.clip)) if recorded.clip else None
 
 
 def placer(
@@ -166,7 +194,7 @@ def area_from(shape: Mapping[str, float]) -> Area:
     return Area(shape["x"], shape["y"], 2 * shape["side"], shape["side"])
 
 
-def freeze_page(say: Wording, inspection: SpeedInspection) -> str | None:
+def freeze_page(say: Wording, setup: SpeedSetup, inspection: SpeedInspection) -> str | None:
     result = inspection.result
     if result.rpm is None or inspection.preview_disc is None:
         return None
@@ -175,7 +203,8 @@ def freeze_page(say: Wording, inspection: SpeedInspection) -> str | None:
         "height": inspection.preview_size[1],
         "rpm": round(result.rpm, 1),
         "clockwise": result.clockwise,
-        "reach": max(KNOB_LEAST_RPM, round(KNOB_SHARE * result.rpm)),
+        "reach": max(TRIAL_LEAST_RPM, round(TRIAL_SHARE * result.rpm)),
+        "marks": 1 if setup.marker_colour else setup.blades,
         "disc": asdict(inspection.preview_disc),
         "times_s": [round(time_s, 6) for time_s in inspection.preview_times_s],
         "pictures": [base64.b64encode(jpeg).decode() for jpeg in inspection.preview_pictures],
@@ -185,6 +214,9 @@ def freeze_page(say: Wording, inspection: SpeedInspection) -> str | None:
             "on": say("freeze_on"),
             "off": say("freeze_off"),
             "trial": say("freeze_rpm"),
+            "same": say("freeze_same"),
+            "ahead": say("freeze_ahead"),
+            "behind": say("freeze_behind"),
             "reset": say("freeze_reset"),
             "play": say("freeze_play"),
             "pause": say("freeze_pause"),
@@ -193,8 +225,7 @@ def freeze_page(say: Wording, inspection: SpeedInspection) -> str | None:
         },
     }
     # A "</script>" inside the data would end the block early.
-    page = _web("freeze.html").replace("__CLIP__", json.dumps(clip).replace("</", "<\\/"))
-    return page.replace("__KNOB__", _web("knob.js"))
+    return _web("freeze.html").replace("__CLIP__", json.dumps(clip).replace("</", "<\\/"))
 
 
 def _nothing() -> None:

@@ -35,7 +35,7 @@ def below(say: Wording, visit: Visit) -> None:
     clip, setup = visit.clip, visit.setup
     if clip is None:
         _kept_note(say, visit)
-        clip_steps.choose(say, visit, [one for one in load_samples() if one.body is None])
+        clip_steps.choose(say, visit, [one for one in load_samples() if one.body is None], "speed")
         return
     if setup is None:
         return
@@ -69,7 +69,7 @@ def _answer(
     marker_mode = setup.marker_colour is not None
     repeats = 1 if marker_mode else setup.blades
     rpm, kept_remark = _settled(say, visit, clip, result)
-    answer_side, freeze_side = st.columns([5, 7], gap="large", vertical_alignment="center")
+    answer_side, freeze_side = st.columns([4, 7], gap="large")
     with answer_side:
         facts = []
         if rpm is not None:
@@ -84,7 +84,7 @@ def _answer(
         elif rpm is None:
             _several(say, visit, clip, setup, result, repeats)
     with freeze_side:
-        page = widgets.freeze_page(say, inspection)
+        page = widgets.freeze_page(say, setup, inspection)
         if page is None:
             st.image(clip.picture, channels="BGR", width="stretch")
         else:

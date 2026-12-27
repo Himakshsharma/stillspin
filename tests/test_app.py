@@ -1,5 +1,6 @@
 """Drive the real app through Streamlit's own test tool."""
 
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from stillspin.inspection import SpeedSetup
 from stillspin.region import Disc
-from ui import visit
+from ui import visit, widgets
 from ui.flow import clip as clip_steps
 from ui.flow.shaking import start_shapes
 from ui.widgets import area_from
@@ -79,6 +80,16 @@ def test_clip_that_is_too_slow_says_not_sure(app):
 
     click(app, "Keep these speeds and read a second clip")
     assert "Now read a clip of the same machine" in page_text(app)
+
+
+def test_video_from_the_camera_opens_like_an_upload(app, monkeypatch):
+    recorded = iter([BytesIO((visit.SAMPLES / "ceiling-fan-60fps.mp4").read_bytes())])
+    monkeypatch.setattr(widgets, "recorder", lambda say: next(recorded, None))
+    text = page_text(app.run())
+    assert app.session_state["page"] == "speed"
+    assert "Filmed here" in text
+    app.selectbox[0].set_value("top_ceiling").run()
+    assert '<span class="digits">215</span>' in page_text(click(app, "Measure speed"))
 
 
 def test_shaking_page_shows_the_movement(app):

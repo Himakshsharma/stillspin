@@ -1,0 +1,20 @@
+.recorder { color: #fff; }
+[hidden] { display: none !important; }
+.view { position: relative; }
+video { display: block; width: 100%; max-height: 62vh; background: #000; border-radius: 4px; object-fit: contain; }
+.finder { position: absolute; inset: 14% 24%; pointer-events: none; --arm: 28px;
+  background:
+    linear-gradient(#fff 0 0) 0 0 / var(--arm) 4px, linear-gradient(#fff 0 0) 0 0 / 4px var(--arm),
+    linear-gradient(#fff 0 0) 100% 0 / var(--arm) 4px, linear-gradient(#fff 0 0) 100% 0 / 4px var(--arm),
+    linear-gradient(#fff 0 0) 0 100% / var(--arm) 4px, linear-gradient(#fff 0 0) 0 100% / 4px var(--arm),
+    linear-gradient(#fff 0 0) 100% 100% / var(--arm) 4px, linear-gradient(#fff 0 0) 100% 100% / 4px var(--arm);
+  background-repeat: no-repeat; }
+output { position: absolute; left: .7rem; top: .7rem; background: #102220; padding: .2rem .7rem; border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+output:empty { display: none; }
+.message { margin: .6rem 0; line-height: 1.5; }
+.message:empty { display: none; }
+.row { display: flex; gap: .6rem; }
+button { min-height: 50px; padding: 0 1.1rem; font: inherit; font-weight: 700; color: #fff; background: #102220; border: 2px solid #fff; border-radius: 4px; cursor: pointer; }
+.main { flex: 1; background: #ffd33d; border-color: #ffd33d; color: #102220; }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 3px solid #5cc8ff; outline-offset: 2px; }

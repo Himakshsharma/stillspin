@@ -1,10 +1,10 @@
 // Drag shapes over the first frame. Every handle also moves with the arrow keys.
 const SVG = "http://www.w3.org/2000/svg";
 const LOOK = {
-  disc: "#c92a22",
-  body: "#0f5a47",
-  still: "#12211c",
-  ruler: "#c92a22",
+  disc: "#ff5a4f",
+  body: "#ffd33d",
+  still: "#5cc8ff",
+  ruler: "#ff5a4f",
 };
 
 export default function ({ data, parentElement, setStateValue }) {

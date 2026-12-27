@@ -9,17 +9,32 @@ gatherUsageStats = false
 toolbarMode = "viewer"
 
 [theme]
-base = "light"
-primaryColor = "#0f5a47"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#eef6f0"
-textColor = "#12211c"
-borderColor = "#a9c4b2"
+base = "dark"
+primaryColor = "#ffd33d"
+backgroundColor = "#102220"
+secondaryBackgroundColor = "#1d3936"
+textColor = "#ffffff"
+borderColor = "#56807a"
 baseRadius = "4px"
-font = "Anek Latin"
-headingFont = "Anek Latin"
+font = "Chakra Petch"
+headingFont = "Chakra Petch"
 
 [[theme.fontFaces]]
-family = "Anek Latin"
-url = "app/static/anek-latin.woff2"
-weight = "100 800"
+family = "Chakra Petch"
+url = "app/static/chakra-petch-400.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Chakra Petch"
+url = "app/static/chakra-petch-500.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Chakra Petch"
+url = "app/static/chakra-petch-600.woff2"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Chakra Petch"
+url = "app/static/chakra-petch-700.woff2"
+weight = 700

@@ -17,11 +17,13 @@ from stillspin.speed import SpeedResult
 from stillspin.vibration import MovementLine
 from ui.wording import Wording
 
-INK = "#12211c"
-SOFT = "#48605a"
-BOTTLE = "#0f5a47"
-YELLOW = "#f7b500"
-RED = "#c92a22"
+WHITE = "#ffffff"
+NIGHT = "#102220"
+SOFT = "#b9d0cc"
+GRID = "#56807a"
+BLUE = "#5cc8ff"
+YELLOW = "#ffd33d"
+RED = "#ff5a4f"
 
 
 def stylesheet() -> str:
@@ -218,7 +220,7 @@ def chart(
             alt.Tooltip("y:Q", title=y_name, format=".3~r"),
         ],
     )
-    layers = [base.mark_line(color=BOTTLE, strokeWidth=2, strokeJoin="round")]
+    layers = [base.mark_line(color=BLUE, strokeWidth=2, strokeJoin="round")]
     if floor:
         floor_data = _rows(floor)
         dashes = alt.Chart(floor_data).mark_line(color=SOFT, strokeDash=[5, 4], strokeWidth=1.3)
@@ -231,7 +233,7 @@ def chart(
         ).encode(x="x:Q", y="y:Q")
         layers += [peaks.mark_point(size=70, filled=True, color=RED, opacity=1)]
         layers += [
-            peaks.mark_text(align="left", dx=9, fontSize=15, fontWeight=600, color=INK).encode(
+            peaks.mark_text(align="left", dx=9, fontSize=15, fontWeight=600, color=WHITE).encode(
                 text="name:N"
             )
         ]
@@ -264,7 +266,7 @@ def before_after_chart(say: Wording, before: JobCard, after: JobCard) -> alt.Lay
         xOffset=alt.XOffset("when:N", sort=names),
         y=alt.Y("size:Q", title=say("pixels"), axis=alt.Axis(tickCount=4)),
     )
-    colours = alt.Scale(domain=names, range=[BOTTLE, YELLOW])
+    colours = alt.Scale(domain=names, range=[BLUE, YELLOW])
     bars = base.mark_bar().encode(
         color=alt.Color("when:N", scale=colours, legend=alt.Legend(title=None, orient="top")),
         tooltip=[
@@ -272,7 +274,7 @@ def before_after_chart(say: Wording, before: JobCard, after: JobCard) -> alt.Lay
             alt.Tooltip("label:N", title=say("line_amount")),
         ],
     )
-    labels = base.mark_text(dy=-9, fontSize=14, color=INK).encode(text="label:N")
+    labels = base.mark_text(dy=-9, fontSize=14, color=WHITE).encode(text="label:N")
     return _styled(alt.layer(bars, labels).properties(height=300))
 
 
@@ -298,7 +300,7 @@ def scores_chart(say: Wording, scores: Sequence[Score]) -> alt.LayerChart:
         y=alt.Y("method:N", title=None, sort=names, axis=alt.Axis(labelLimit=220)),
         order=alt.Order("place:Q"),
     )
-    colours = alt.Scale(domain=kinds, range=[BOTTLE, YELLOW, RED])
+    colours = alt.Scale(domain=kinds, range=[BLUE, YELLOW, RED])
     bars = base.mark_bar(size=30).encode(
         x=alt.X("count:Q", title=say("score_clips"), axis=alt.Axis(tickMinStep=1, grid=False)),
         color=alt.Color(
@@ -310,21 +312,18 @@ def scores_chart(say: Wording, scores: Sequence[Score]) -> alt.LayerChart:
             alt.Tooltip("count:Q", title=say("score_clips")),
         ],
     )
-    labels = base.mark_text(fontSize=15, fontWeight=600).encode(
+    labels = base.mark_text(fontSize=15, fontWeight=600, color=NIGHT).encode(
         x=alt.X("count:Q", stack="zero", bandPosition=0.5),
         text="label:N",
-        color=alt.Color(
-            "kind:N", scale=alt.Scale(domain=kinds, range=["#ffffff", INK, "#ffffff"]), legend=None
-        ),
     )
-    layers = alt.layer(bars, labels).resolve_scale(color="independent")
+    layers = alt.layer(bars, labels)
     return _styled(layers.properties(height=50 * len(names) + 60))
 
 
 def _styled(drawing: alt.LayerChart | alt.FacetChart) -> alt.LayerChart:
-    plain = drawing.configure_view(stroke=None).configure_legend(labelFontSize=14, labelColor=INK)
+    plain = drawing.configure_view(stroke=None).configure_legend(labelFontSize=14, labelColor=WHITE)
     styled = plain.configure_axis(
-        gridColor="#dfeae2",
+        gridColor=GRID,
         domainColor=SOFT,
         labelColor=SOFT,
         titleColor=SOFT,

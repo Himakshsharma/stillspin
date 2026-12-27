@@ -30,8 +30,8 @@ Splitting the still area measures the error of this clip, with its own light and
 **The ruler for millimetres is a line placed by hand.** Guessing the scale from the fan's size would be wrong
 whenever the body is not in the same plane.
 
-**Turn the frames in the browser.** Making a new video on the server for each step of the knob took seconds. Sending 90
-small pictures once costs about 1.5 MB, and the knob then reacts at once.
+**Turn the frames in the browser.** Making a new video on the server for each step of the slider took seconds. Sending 90
+small pictures once costs about 1.5 MB, and the slider then reacts at once.
 
 **Drag shapes on the picture.** The first interface had five sliders for the circle and three for each box. Nobody thinks
 about a fan as "centre, 48.5%". `ui/web/placer.js` draws the shapes over the first frame, and each handle also moves with the
@@ -39,6 +39,13 @@ arrow keys. It uses Streamlit's own component system, so there is no extra packa
 
 **A fan to play with on the first screen.** Aliasing is the reason for most "not sure" answers and hard to explain in
 words. The demo draws a frame only when its camera would take one, so the fan really does seem to stop or run backwards.
+
+**Filming in the page, with a warning.** The recorder uses the browser's own camera and `MediaRecorder`, so there is no extra
+package. Browsers usually give 30 frames a second and never slow motion, which is enough for a slow ceiling fan only. The
+page says so next to the button, and the frame rate check still applies.
+
+**Dots that turn at the trial speed.** `ui/web/freeze.html` finds one blade in the first frame and moves a dot for each blade at
+the speed on the slider. In the plain film a wrong speed shows at once, because the dots slide off the blades.
 
 **No temporary files.** PyAV can read the upload from memory, so there is nothing to clean up after a crash. The cost
 is that an upload stays in memory while its page is open. That is why the limit is 100 MB.

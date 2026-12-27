@@ -12,19 +12,23 @@ from stillspin.region import Disc
 from stillspin.speed import MARKER_COLOURS, Verdict
 from stillspin.video import MAX_FRAMES, MAX_UPLOAD_MB
 from ui import parts, widgets
-from ui.visit import LoadedClip, Sample, Visit, open_sample, open_upload
+from ui.visit import LoadedClip, Sample, Visit, go_to, open_sample, open_upload
 from ui.wording import Wording
 
 TOP_SPEEDS = {"top_ceiling": 400.0, "top_table": 1500.0, "top_motor": 3000.0}
 VIDEO_TYPES = ["mp4", "mov", "m4v"]
 
 
-def choose(say: Wording, visit: Visit, samples: Iterable[Sample]) -> None:
+def choose(say: Wording, visit: Visit, samples: Iterable[Sample], page: str) -> None:
+    """Offer an upload, the camera and samples. The clip then opens on `page`."""
     upload_side, sample_side = st.columns([1, 1], gap="large")
     with upload_side:
         st.subheader(say("upload"))
         upload = st.file_uploader(say("upload"), VIDEO_TYPES, label_visibility="collapsed")
         st.html(parts.small_print(say("upload_limits", megabytes=MAX_UPLOAD_MB, frames=MAX_FRAMES)))
+        st.subheader(say("camera_heading"))
+        st.write(say("camera_line"))
+        recorded = widgets.recorder(say)
         with st.expander(say("safety_heading")):
             st.markdown(say("safety"))
     with sample_side:
@@ -35,20 +39,24 @@ def choose(say: Wording, visit: Visit, samples: Iterable[Sample]) -> None:
                     st.image(str(sample.path.with_suffix(".jpg")), width=120)
                     if st.button(sample.title, key=sample.file, width="stretch"):
                         visit.open_clip(open_sample(sample))
-                        st.rerun()
+                        go_to(page)
                     st.html(parts.small_print(sample.detail))
         st.html(parts.small_print(say("sample_note")))
-    if upload is None:
-        return
     try:
-        if upload.size > MAX_UPLOAD_MB * 1024**2:
-            raise ClipProblem("upload_too_big", megabytes=upload.size / 1024**2, most=MAX_UPLOAD_MB)
         with st.spinner(say("reading_clip")):
-            visit.open_clip(open_upload(upload, upload.name))
+            if recorded is not None:
+                visit.open_clip(open_upload(recorded, say("camera_clip")))
+            elif upload is not None:
+                if upload.size > MAX_UPLOAD_MB * 1024**2:
+                    megabytes = upload.size / 1024**2
+                    raise ClipProblem("upload_too_big", megabytes=megabytes, most=MAX_UPLOAD_MB)
+                visit.open_clip(open_upload(upload, upload.name))
+            else:
+                return
     except ClipProblem as problem:
         st.html(parts.remark(say.reason(problem.reason)))
         return
-    st.rerun()
+    go_to(page)
 
 
 def title_bar(say: Wording, visit: Visit, clip: LoadedClip) -> None:

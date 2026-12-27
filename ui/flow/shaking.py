@@ -46,7 +46,9 @@ def show(say: Wording, visit: Visit) -> None:
 def below(say: Wording, visit: Visit) -> None:
     clip, setup = visit.clip, visit.setup
     if clip is None:
-        clip_steps.choose(say, visit, [one for one in load_samples() if one.body is not None])
+        clip_steps.choose(
+            say, visit, [one for one in load_samples() if one.body is not None], "shaking"
+        )
         return
     if setup is None:
         return
@@ -81,7 +83,7 @@ def _answer(say: Wording, visit: Visit, clip: LoadedClip, reading: VibrationRead
         size_px = None
         floor_px = turning.floor_px if turning else float(reading.floor_px.max())
         line = say("body_nothing", amount=parts.amount(say, floor_px, mm_per_px))
-    words_side, picture_side = st.columns([5, 7], gap="large", vertical_alignment="center")
+    words_side, picture_side = st.columns([4, 7], gap="large")
     with words_side:
         st.html(parts.movement_answer(say, size_px, mm_per_px, line, say("shaking_not_verdict")))
     with picture_side:
