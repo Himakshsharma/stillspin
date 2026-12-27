@@ -7,6 +7,13 @@ plates. If the user enters a wrong top speed, the result can still be wrong. Thi
 **All three methods must answer.** A majority vote would answer more often. But methods 1 and 2 share their input,
 so two against one would often be one mistake counted twice.
 
+**Optical flow is compared, not trusted.** With default settings it saw almost nothing move. One picture column per 5
+degrees made it usable for slow fans, and it still loses fast ones. Letting it vote would turn many good answers into
+"not sure". Leaving it out would hide why it was not chosen.
+
+**One page for each question.** Speed, shaking and change used to be tabs under one result, and visitors did not find the last
+two. Each now has its own page with one large answer. Details sit in tabs below it.
+
 **No confidence percentage.** There is no honest way to calculate one here. The uncertainty is two differences
 that anyone can check from the table on the page.
 

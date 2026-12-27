@@ -163,3 +163,17 @@ def test_noise_gives_no_speed():
     result = speed_of(FanScene(rpm=0, noise_levels=60, plain_background=True), top_rpm=3000)
     assert result.verdict is Verdict.NOT_SURE
     assert all(np.isnan(reading.rpm or np.nan) for reading in result.readings)
+
+
+def test_optical_flow_is_close_on_small_turns_and_lost_on_large_ones():
+    """Why it is compared but does not vote."""
+    slow = speed_of(FanScene(rpm=60, capture_fps=60), top_rpm=400)
+    fast = speed_of(FanScene(rpm=280, capture_fps=30), top_rpm=300)
+    assert slow.compared.rpm == pytest.approx(60, rel=0.1)
+    assert fast.compared.rpm is None or abs(fast.compared.rpm - 280) > 50
+
+
+def test_optical_flow_has_no_say_in_the_verdict():
+    result = speed_of(FanScene(rpm=1240, **FAST_CAMERA), top_rpm=1500)
+    assert result.compared.rpm != pytest.approx(1240, rel=AGREEMENT_SHARE)
+    assert result.verdict is Verdict.AGREED

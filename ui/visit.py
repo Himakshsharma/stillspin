@@ -4,12 +4,17 @@ import hashlib
 import os
 import tomllib
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from io import BytesIO
 from pathlib import Path
+from typing import NoReturn
 
+import streamlit as st
+
+from evaluation.field_log import FieldTest, from_csv
 from stillspin.inspection import SpeedInspection, SpeedSetup, inspect_speed
-from stillspin.region import Disc, suggest_disc
+from stillspin.jobcard import JobCard
+from stillspin.region import Area, Disc, suggest_disc
 from stillspin.speed.aliasing import PossibleSpeed
 from stillspin.store import MachineLog
 from stillspin.vibration import VibrationReading
@@ -17,6 +22,7 @@ from stillspin.video import ClipInfo, ClipSource, Image, early_images, probe
 
 PROJECT = Path(__file__).parent.parent
 SAMPLES = PROJECT / "samples"
+PUBLISHED_TESTS = PROJECT / "evaluation" / "results" / "real_clips.csv"
 # A measured clip keeps about 1 MB of small pictures. Four allow going back and forth.
 MOST_KEPT_RESULTS = 4
 # Streamlit Community Cloud checks the repository out here.
@@ -73,9 +79,13 @@ class Visit:
     setup: SpeedSetup | None = None
     vibration: VibrationReading | None = None
     vibration_mm_per_px: float | None = None
-    vibration_placement: tuple[object, ...] | None = None
-    """Where the boxes were when the movement was measured."""
+    vibration_body: Area | None = None
+    """The box on the machine when the movement was measured."""
     kept: KeptSpeeds | None = None
+    before: JobCard | None = None
+    after: JobCard | None = None
+    loaded_tests: str | None = None
+    """The last test log that was read in, so that it is not read twice."""
     results: OrderedDict[tuple[str, SpeedSetup], SpeedInspection] = field(
         default_factory=OrderedDict
     )
@@ -93,7 +103,7 @@ class Visit:
     def forget_vibration(self) -> None:
         self.vibration = None
         self.vibration_mm_per_px = None
-        self.vibration_placement = None
+        self.vibration_body = None
 
     def speed(self, setup: SpeedSetup) -> SpeedInspection:
         if self.clip is None:
@@ -104,6 +114,28 @@ class Visit:
             while len(self.results) > MOST_KEPT_RESULTS:
                 self.results.popitem(last=False)
         return self.results[key]
+
+    def tests(self) -> list[FieldTest]:
+        """Published tests of the project first, then the ones added on this page."""
+        return [*_published_tests(), *(FieldTest(**row) for row in self.log.tests())]
+
+    def add_test(self, test: FieldTest) -> None:
+        self.log.add_test(asdict(test))
+
+    @property
+    def has_own_tests(self) -> bool:
+        return bool(self.log.tests())
+
+
+def go_to(page: str) -> NoReturn:
+    """Open another page. The switch itself happens before the menu is drawn again."""
+    st.session_state["next_page"] = page
+    st.rerun()
+
+
+def chosen_page() -> None:
+    if "next_page" in st.session_state:
+        st.session_state["page"] = st.session_state.pop("next_page")
 
 
 def new_visit() -> Visit:
@@ -130,6 +162,12 @@ def _load(source: ClipSource, key: str, title: str, sample: Sample | None = None
     info = probe(source)
     images = early_images(source, info)
     return LoadedClip(key, source, title, info, images[0], suggest_disc(images), sample)
+
+
+def _published_tests() -> list[FieldTest]:
+    if not PUBLISHED_TESTS.exists():
+        return []
+    return from_csv(PUBLISHED_TESTS.read_text(encoding="utf-8"))
 
 
 def _log_path() -> Path | None:

@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 from stillspin.problems import ClipProblem, Reason
+from stillspin.vibration import MULTIPLES
 
 FORMAT = "stillspin-job-card"
 VERSION = 1
@@ -73,7 +74,7 @@ class JobCard:
                 mm_per_px=None if fields["mm_per_px"] is None else _positive(fields["mm_per_px"]),
                 lines=[
                     SavedLine(
-                        int(line["multiple"]),
+                        _known_multiple(line["multiple"]),
                         _positive(line["freq_hz"]),
                         float(line["amplitude_px"]),
                         _positive(line["floor_px"]),
@@ -144,6 +145,12 @@ def _differs(before: float, now: float, share: float) -> bool:
 
 def _same_name(name: str) -> str:
     return " ".join(name.casefold().split())
+
+
+def _known_multiple(value: object) -> int:
+    if value not in MULTIPLES:
+        raise ValueError(f"unknown multiple {value!r}")
+    return int(value)
 
 
 def _positive(value: object) -> float:

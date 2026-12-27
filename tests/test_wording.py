@@ -39,9 +39,19 @@ def test_every_reason_in_the_code_has_a_sentence():
 
 def test_no_sentence_is_left_unused():
     code = "\n".join(
-        path.read_text() for path in [PROJECT / "streamlit_app.py", *(PROJECT / "ui").glob("*.py")]
+        path.read_text() for path in [PROJECT / "streamlit_app.py", *(PROJECT / "ui").rglob("*.py")]
     )
-    built_from_parts = ("method_", "colour_", "reasons.")
+    built_from_parts = (
+        "method_",
+        "colour_",
+        "light_",
+        "angle_",
+        "reference_",
+        "nav_",
+        "home_",
+        "slot_",
+        "reasons.",
+    )
     unused = [
         key
         for key in sentences("en")

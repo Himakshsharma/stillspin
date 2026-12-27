@@ -3,7 +3,7 @@
 from html import escape
 
 from stillspin.jobcard import JobCard
-from ui.parts import amount
+from ui.parts import amount, turn_count
 from ui.wording import Wording
 
 PAGE_STYLE = """
@@ -55,7 +55,7 @@ def _movement(say: Wording, card: JobCard) -> str:
     if not card.lines:
         return say("sheet_no_movement")
     return "<br>".join(
-        f"{say('line_multiple', multiple=line.multiple)} ({line.freq_hz:.1f} Hz): "
+        f"{turn_count(say, line.multiple)} ({line.freq_hz:.1f} Hz): "
         + (amount(say, line.amplitude_px, card.mm_per_px) if line.measurable else say("line_below"))
         for line in card.lines
     )

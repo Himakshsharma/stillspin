@@ -61,4 +61,6 @@ should fail.
 
 4. Run `python -m evaluation.real`.
 
+Or skip steps 2 to 4 and enter each clip in the app: Speed page, "Check with a tachometer".
+
 Change thresholds only by looking at the `tune` machines. Report the `test` machines.

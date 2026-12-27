@@ -22,6 +22,13 @@ sensor, but everyone has a phone. Stillspin answers three questions:
 It does not say whether a machine is healthy. When a clip cannot settle the speed, it says "Not sure" and what to
 record instead.
 
+## Four pages
+
+- **Speed:** the RPM, and the freeze check to see it with your own eyes.
+- **Shaking:** how far the body moves, played back enlarged and slowed down.
+- **What changed:** a reading from before next to one from now, of the same machine.
+- **How accurate:** real tests against a tachometer, and a comparison of the methods.
+
 ## Run it
 
 Python 3.12 or newer.
@@ -31,8 +38,8 @@ Python 3.12 or newer.
     pip install -r requirements.txt
     streamlit run streamlit_app.py
 
-The first screen has a fan to play with, which shows how a camera gets fooled. Five generated samples open with one
-click. For your own clip, read the
+Five generated samples open with one click, and the home page has a fan to play with that shows how a camera gets
+fooled. For your own clip, read the
 [recording guide](docs/recording-guide.md) first. The frame rate matters more than anything else.
 
 Tests and checks:
@@ -60,25 +67,40 @@ Details with a worked example are in [how it works](docs/how-it-works.md).
 
 ### Real machines
 
-Not measured yet. The script, the sheet and the recording guide are ready: see
+Not measured yet. The goal is 50 videos of 6 machines, in different light and from different angles, each checked against a
+tachometer. The "How accurate" page counts them and works out the average error. See
 [docs/evaluation.md](docs/evaluation.md).
 
 ### Generated clips
 
-| Method | Clips | Answered | Not sure | Confidently wrong | Median error | Worst error |
-|---|---|---|---|---|---|---|
-| brightness fft | 120 | 104 | 16 | 51 | 0.60% | 99.10% |
-| autocorrelation | 120 | 104 | 16 | 51 | 0.67% | 99.75% |
-| polar tracking | 120 | 87 | 33 | 35 | 0.41% | 98.86% |
-| combined | 120 | 46 | 74 | 0 | 0.00% | 0.06% |
+Below the limit of the clip (52 clips)
+
+| Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
+|---|---|---|---|---|---|---|---|
+| brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.00% |
+| autocorrelation | 52 | 52 | 0 | 0 | 0.01% | 0.00% | 0.17% |
+| polar tracking | 52 | 52 | 0 | 1 | 0.31% | 0.12% | 3.03% |
+| optical flow | 52 | 52 | 0 | 47 | 14.78% | 6.86% | 93.42% |
+| combined | 52 | 46 | 6 | 0 | 0.00% | 0.00% | 0.06% |
+
+Above the limit (68 clips)
+
+| Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
+|---|---|---|---|---|---|---|---|
+| brightness fft | 68 | 52 | 16 | 51 | 74.04% | 84.75% | 99.10% |
+| autocorrelation | 68 | 52 | 16 | 51 | 74.20% | 84.75% | 99.75% |
+| polar tracking | 68 | 35 | 33 | 34 | 64.26% | 75.00% | 98.86% |
+| optical flow | 68 | 41 | 27 | 41 | 74.63% | 83.99% | 98.23% |
+| combined | 68 | 0 | 68 | 0 | none | none | none |
 
 | True speed | Clips | One speed | Several listed | True speed on the list | Not sure |
 |---|---|---|---|---|---|
 | below the limit of the clip | 52 | 46 | 3 | 3 | 3 |
 | above the limit | 68 | 0 | 26 | 26 | 42 |
 
-A stated speed more than 3% from the truth counts as confidently wrong. Each method alone falls for aliasing. The
-combined check does not, because it refuses to choose. The app was given the right blade count and a true top speed.
+A stated speed more than 3% from the truth counts as confidently wrong. "Combined" is what the app shows: a speed only when
+three methods agree and nothing else fits. Above the limit every single method falls for aliasing, and the combined check
+does not, because it refuses to choose. Optical flow is measured for comparison and has no vote. The app was given the right blade count and a true top speed.
 Vibration results and the failures are in [docs/evaluation.md](docs/evaluation.md).
 
 Generated clips prove the arithmetic, not the real world. Real light, dirt, lenses and compression are worse.
@@ -104,26 +126,27 @@ comparison with an earlier reading of the same machine, and published errors.
 
 ## Where things are
 
-    streamlit_app.py    the page, top to bottom
+    streamlit_app.py    name, language and menu
     stillspin/          the measuring, without Streamlit
       video.py            decoding, frame times, limits
       region.py           finding the fan
-      speed/              three methods, aliasing, agreement
+      speed/              three methods, optical flow to compare, aliasing, agreement
       vibration.py        tracking and noise floor
       freeze.py           turning frames back
       inspection.py       the whole job for one clip
       jobcard.py          saved readings and comparison
       store.py            the machine log, plain SQL
     ui/                 page parts, wording in two languages
-      web/                camera demo, freeze check, shapes to drag (plain JavaScript)
+      flow/               one file for each page
+      web/                camera demo, freeze check, magnifier, shapes to drag (plain JavaScript)
     synth/              generated clips with known answers
     evaluation/         scripts and result files
     docs/               how it works, recording guide, evaluation, decisions
 
 ## Hosting on Streamlit Community Cloud
 
-The live app runs there. To host your own copy, push the repository, choose `streamlit_app.py` as the main file and Python 3.13. Nothing else is needed. The hosted app keeps the
-log only while the page is open, so visitors download their job card. Uploads stay in memory and are never written to
-disk.
+The live app runs there. To host your own copy, push the repository, choose `streamlit_app.py` as the main file and
+Python 3.13. Nothing else is needed. The hosted app keeps the log only while the page is open, so visitors download
+their job card and their test log. Uploads stay in memory and are never written to disk.
 
 The typeface is Anek Latin by Ek Type, under the SIL Open Font License (`static/Anek-LICENSE.txt`).

@@ -12,11 +12,21 @@ from pathlib import Path
 
 import numpy as np
 
-from evaluation.scoring import COMBINED, METHOD_NAMES, WRONG_SHARE, answers, as_markdown, score
+from evaluation.scoring import (
+    COMBINED,
+    METHOD_NAMES,
+    WRONG_SHARE,
+    Score,
+    answers,
+    as_markdown,
+    score,
+)
 from stillspin.inspection import SpeedSetup, inspect_speed, inspect_vibration
 from stillspin.region import suggest_disc
 from stillspin.video import early_images, probe
 from synth.fan import FanScene, write_clip
+
+Rows = Sequence[Mapping[str, str]]
 
 RESULTS = Path(__file__).parent / "results"
 SPEED_CLIPS = 120
@@ -102,25 +112,41 @@ def summarise_speeds() -> None:
     """Tables for the README, read back from the saved rows."""
     with (RESULTS / "generated_speed.csv").open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
-    scores = [
-        score(name, [(float(row["true_rpm"]), _number(row[name])) for row in rows])
-        for name in (*METHOD_NAMES, COMBINED)
-    ]
-    table = as_markdown(scores) + "\n" + _limit_table(rows)
+    below, above = split_by_limit(rows)
+    table = "\n".join(
+        (
+            f"Below the limit of the clip ({len(below)} clips)\n",
+            as_markdown(score_rows(below)),
+            f"Above the limit ({len(above)} clips)\n",
+            as_markdown(score_rows(above)),
+            _limit_table(below, above),
+        )
+    )
     (RESULTS / "generated_speed_summary.md").write_text(table, encoding="utf-8")
     print(table)
 
 
-def _limit_table(rows: Sequence[Mapping[str, str]]) -> str:
+def split_by_limit(rows: Rows) -> tuple[Rows, Rows]:
+    """Clips whose frame rate was high enough for the fan, and clips where it was not."""
+    below = [row for row in rows if float(row["true_rpm"]) <= float(row["limit_rpm"])]
+    above = [row for row in rows if float(row["true_rpm"]) > float(row["limit_rpm"])]
+    return below, above
+
+
+def score_rows(rows: Rows) -> list[Score]:
+    return [
+        score(name, [(float(row["true_rpm"]), _number(row[name])) for row in rows])
+        for name in (*METHOD_NAMES, COMBINED)
+    ]
+
+
+def _limit_table(below: Rows, above: Rows) -> str:
     """What the combined check said, for clips that could and could not be measured."""
     lines = [
         "| True speed | Clips | One speed | Several listed | True speed on the list | Not sure |",
         "|---|---|---|---|---|---|",
     ]
-    for name, above in (("below the limit of the clip", False), ("above the limit", True)):
-        chosen = [
-            row for row in rows if (float(row["true_rpm"]) > float(row["limit_rpm"])) is above
-        ]
+    for name, chosen in (("below the limit of the clip", below), ("above the limit", above)):
         several = [row for row in chosen if row["verdict"] == "several_possible"]
         listed = sum(
             any(

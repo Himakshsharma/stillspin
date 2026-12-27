@@ -7,7 +7,7 @@ import numpy as np
 
 from stillspin.speed import SpeedResult, Verdict
 
-METHOD_NAMES = ("brightness_fft", "autocorrelation", "polar_tracking")
+METHOD_NAMES = ("brightness_fft", "autocorrelation", "polar_tracking", "optical_flow")
 COMBINED = "combined"
 # A stated speed further from the truth than this counts as confidently wrong.
 WRONG_SHARE = 0.03
@@ -20,6 +20,7 @@ class Score:
     answered: int
     not_sure: int
     confidently_wrong: int
+    average_error_percent: float | None
     median_error_percent: float | None
     worst_error_percent: float | None
 
@@ -27,6 +28,8 @@ class Score:
 def answers(result: SpeedResult) -> dict[str, float | None]:
     """The speed from each method alone, and from the combined check."""
     found = {reading.method: reading.rpm for reading in result.readings}
+    if result.compared is not None:
+        found[result.compared.method] = result.compared.rpm
     found[COMBINED] = result.rpm if result.verdict is Verdict.AGREED else None
     return found
 
@@ -44,6 +47,7 @@ def score(method: str, pairs: Sequence[tuple[float, float | None]]) -> Score:
         answered=len(errors),
         not_sure=len(pairs) - len(errors),
         confidently_wrong=sum(error > 100 * WRONG_SHARE for error in errors),
+        average_error_percent=round(float(np.mean(errors)), 3) if errors else None,
         median_error_percent=round(float(np.median(errors)), 3) if errors else None,
         worst_error_percent=round(max(errors), 3) if errors else None,
     )
@@ -51,14 +55,22 @@ def score(method: str, pairs: Sequence[tuple[float, float | None]]) -> Score:
 
 def as_markdown(scores: Sequence[Score]) -> str:
     lines = [
-        "| Method | Clips | Answered | Not sure | Confidently wrong | Median error | Worst error |",
-        "|---|---|---|---|---|---|---|",
+        "| Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error "
+        "| Worst error |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for one in scores:
-        median, worst = _percent(one.median_error_percent), _percent(one.worst_error_percent)
+        average, median, worst = (
+            _percent(value)
+            for value in (
+                one.average_error_percent,
+                one.median_error_percent,
+                one.worst_error_percent,
+            )
+        )
         lines.append(
             f"| {one.method.replace('_', ' ')} | {one.clips} | {one.answered} | {one.not_sure} "
-            f"| {one.confidently_wrong} | {median} | {worst} |"
+            f"| {one.confidently_wrong} | {average} | {median} | {worst} |"
         )
     return "\n".join(lines) + "\n"
 

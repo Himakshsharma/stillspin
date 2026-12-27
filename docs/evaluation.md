@@ -10,6 +10,10 @@ What is ready:
 
 - [recording-guide.md](recording-guide.md) says what to record.
 - `evaluation/clips.csv` is the empty sheet for the reference speeds.
+- The "How accurate" page of the app counts tests. Open a clip on the Speed page, go to "Check with a tachometer", and enter
+  the real speed, the light and the angle. The page then shows the average error, the number of clips and machines, and how
+  each method did. Run the app on your own computer for this, because the hosted one forgets the tests when the page closes.
+  Save the downloaded log as `evaluation/results/real_clips.csv` and commit it, and the live app shows the same figures.
 - `python -m evaluation.real` measures every clip in the sheet. It writes `real_clips.csv` with one row per clip, and one
   summary each for the `tune` and the `test` machines. It stops if a machine is in both.
 
@@ -24,12 +28,25 @@ speed, blade count (3 to 7), frame rate (30 to 240), blur, rolling shutter, nois
 shake are random with a fixed seed. More than half of the clips are too slow for their fan on purpose.
 The app was given the right blade count and a true top speed.
 
-| Method | Clips | Answered | Not sure | Confidently wrong | Median error | Worst error |
-|---|---|---|---|---|---|---|
-| brightness fft | 120 | 104 | 16 | 51 | 0.60% | 99.10% |
-| autocorrelation | 120 | 104 | 16 | 51 | 0.67% | 99.75% |
-| polar tracking | 120 | 87 | 33 | 35 | 0.41% | 98.86% |
-| combined | 120 | 46 | 74 | 0 | 0.00% | 0.06% |
+Below the limit of the clip (52 clips)
+
+| Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
+|---|---|---|---|---|---|---|---|
+| brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.00% |
+| autocorrelation | 52 | 52 | 0 | 0 | 0.01% | 0.00% | 0.17% |
+| polar tracking | 52 | 52 | 0 | 1 | 0.31% | 0.12% | 3.03% |
+| optical flow | 52 | 52 | 0 | 47 | 14.78% | 6.86% | 93.42% |
+| combined | 52 | 46 | 6 | 0 | 0.00% | 0.00% | 0.06% |
+
+Above the limit (68 clips)
+
+| Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
+|---|---|---|---|---|---|---|---|
+| brightness fft | 68 | 52 | 16 | 51 | 74.04% | 84.75% | 99.10% |
+| autocorrelation | 68 | 52 | 16 | 51 | 74.20% | 84.75% | 99.75% |
+| polar tracking | 68 | 35 | 33 | 34 | 64.26% | 75.00% | 98.86% |
+| optical flow | 68 | 41 | 27 | 41 | 74.63% | 83.99% | 98.23% |
+| combined | 68 | 0 | 68 | 0 | none | none | none |
 
 | True speed | Clips | One speed | Several listed | True speed on the list | Not sure |
 |---|---|---|---|---|---|
@@ -38,7 +55,9 @@ The app was given the right blade count and a true top speed.
 
 Reading the tables:
 
-- The methods alone look bad because of aliasing. They follow the picture correctly, but the picture is ambiguous.
+- Optical flow reads a few percent low, because still parts of the strip hold the flow back. It loses the blades when they
+  turn more than about 40 degrees between two frames, and a table fan easily does. That is why it has no vote.
+- Above the limit the single methods look bad because of aliasing. They follow the picture correctly, but the picture is ambiguous.
 - Above the limit of the clip the app never stated a single speed.
 - Below the limit, "several listed" means that the speed was measurable but a faster one below the machine's top speed would
   look the same.

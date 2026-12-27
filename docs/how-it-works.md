@@ -63,7 +63,15 @@ In the polar strip a turn is a sideways shift. For each pair of frames, phase co
 Example: at 120 fps the fan turns 1800° / 120 = 15° between frames. 15° × 120 / 6 = 300 RPM.
 This method also gives the direction.
 
-**How independent are they?** Methods 1 and 2 read the same points and the same spectrum, so they can
+## For comparison: optical flow
+
+Dense optical flow (Farneback) asks where each patch of the picture moved. On the polar strip, the sideways flow at the blade
+edges is the turn. It is the usual first idea, so `speed/optical_flow.py` measures it next to the others.
+
+It does not vote. It follows small movements well: at 6 degrees a frame it reads a few percent low. At more than about 40 degrees
+a frame it no longer finds the blade it was following, and it gives a wrong number without noticing.
+
+**How independent are the three?** Methods 1 and 2 read the same points and the same spectrum, so they can
 share a mistake. Method 3 uses the shape of the blades and never looks for a frequency. The strongest
 check is 1 and 2 against 3.
 

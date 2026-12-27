@@ -8,16 +8,23 @@ from pathlib import Path
 from typing import Any
 
 import cv2
+import numpy as np
 import streamlit as st
 
 from stillspin.inspection import SpeedInspection
 from stillspin.region import Area, Disc
+from stillspin.vibration import VibrationReading
 from stillspin.video import Image
+from ui.visit import LoadedClip
 from ui.wording import Wording
 
 # The knob covers this share of the speed on each side, and at least 10 RPM.
 KNOB_SHARE = 0.02
 KNOB_LEAST_RPM = 10.0
+
+# One second holds many turns, and playing it ten times slower still loops soon.
+MAGNIFIED_S = 1.0
+MOST_ENLARGED = 200
 
 Shapes = dict[str, dict[str, float]]
 
@@ -36,6 +43,12 @@ _board = st.components.v2.component(
     "placer", html='<div class="board"></div>', css=_web("placer.css"), js=_web("placer.js")
 )
 
+_magnifier = st.components.v2.component(
+    "magnifier",
+    html=_web("magnifier.html"),
+    css=_web("magnifier.css"),
+    js=_web("magnifier.js"),
+)
 _start_at_top = st.components.v2.component("start_at_top", js=_web("start_at_top.js"))
 
 
@@ -73,13 +86,12 @@ def placer(
     moved = placed.get("shapes") or {}
     # The ruler can be switched on later, so take the start for anything not placed yet.
     shapes = {name: dict(moved.get(name) or shape) for name, shape in start.items()}
-    _, jpeg = cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, 85])
     _board(
         key=key,
         data={
             "width": picture.shape[1],
             "height": picture.shape[0],
-            "picture": f"data:image/jpeg;base64,{base64.b64encode(jpeg.tobytes()).decode()}",
+            "picture": _data_url(picture),
             "shapes": shapes,
             "fixedDisc": fixed_disc,
             "names": {
@@ -94,6 +106,45 @@ def placer(
         on_shapes_change=_nothing,
     )
     return shapes
+
+
+def magnifier(say: Wording, clip: LoadedClip, body: Area, reading: VibrationReading) -> None:
+    """The measured movement played back on the picture, enlarged and slowed down."""
+    height, width = clip.picture.shape[:2]
+    left = max(0, int(body.x - 0.5 * body.width))
+    top = max(0, int(body.y - 1.2 * body.height))
+    right = min(width, int(body.x + 1.5 * body.width))
+    bottom = min(height, int(body.y + 1.6 * body.height))
+    shown = reading.times_s <= MAGNIFIED_S
+    shifts = reading.shift_px[shown] * clip.info.analysis_scale
+    # Start with a movement of about a sixteenth of the picture, if there is any to show.
+    enlarge = 20.0
+    if reading.anything_measurable:
+        enlarge = float(np.clip((right - left) / 16 / np.abs(shifts).max(), 2, MOST_ENLARGED))
+    _magnifier(
+        key=f"magnifier-{clip.key}",
+        data={
+            "picture": _data_url(clip.picture[top:bottom, left:right]),
+            "width": right - left,
+            "height": bottom - top,
+            "box": [body.x - left, body.y - top, body.width, body.height],
+            "shifts": np.round(shifts, 4).tolist(),
+            "stepMs": 1000 * float(reading.times_s[1] - reading.times_s[0]),
+            "enlarge": round(enlarge),
+            "most": MOST_ENLARGED,
+            "words": {
+                "enlarged": say("magnified", times="{times}"),
+                "play": say("freeze_play"),
+                "pause": say("freeze_pause"),
+                "picture": say("magnified_picture"),
+            },
+        },
+    )
+
+
+def _data_url(picture: Image) -> str:
+    _, jpeg = cv2.imencode(".jpg", picture, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    return f"data:image/jpeg;base64,{base64.b64encode(jpeg.tobytes()).decode()}"
 
 
 def disc_shape(disc: Disc) -> dict[str, float]:

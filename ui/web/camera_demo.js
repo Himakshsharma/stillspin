@@ -129,7 +129,7 @@ export default function ({ data, parentElement }) {
 
   parentElement.reword = (next) => {
     words = next;
-    find("h1").textContent = words.title;
+    find("h2").textContent = words.title;
     find(".real-name").textContent = words.real;
     find(".seen-name").textContent = words.seen;
     find(".tape span").textContent = words.tape;

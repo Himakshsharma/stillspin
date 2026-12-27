@@ -7,7 +7,7 @@ from types import ModuleType
 import numpy as np
 
 from stillspin.problems import Reason
-from stillspin.speed import autocorrelation, brightness_fft, polar_tracking
+from stillspin.speed import autocorrelation, brightness_fft, optical_flow, polar_tracking
 from stillspin.speed.aliasing import (
     TOO_NEAR_LIMIT,
     PossibleSpeed,
@@ -46,6 +46,8 @@ class SpeedResult:
     possible: list[PossibleSpeed] = field(default_factory=list)
     reasons: list[Reason] = field(default_factory=list)
     blades_seen: int | None = None
+    compared: SpeedReading | None = None
+    """Optical flow, shown beside the others. It has no say in the verdict."""
 
 
 def measure_speed(signals: FanSignals, blades: int, top_rpm: float | None) -> SpeedResult:
@@ -58,6 +60,7 @@ def measure_speed(signals: FanSignals, blades: int, top_rpm: float | None) -> Sp
     repeats = signals.repeats_per_turn(blades)
     limit_rpm = speed_limit_rpm(signals.fps, repeats)
     readings = [method.measure(signals, blades) for method in METHODS]
+    compared = optical_flow.measure(signals, blades)
     blades_seen = None if signals.marker_mode else polar_tracking.count_blades(signals)
 
     def not_sure(*reasons: Reason) -> SpeedResult:
@@ -68,6 +71,7 @@ def measure_speed(signals: FanSignals, blades: int, top_rpm: float | None) -> Sp
             limit_rpm,
             reasons=list(reasons),
             blades_seen=blades_seen,
+            compared=compared,
         )
 
     failed = [reading.reason for reading in readings if reading.reason is not None]
@@ -103,6 +107,7 @@ def measure_speed(signals: FanSignals, blades: int, top_rpm: float | None) -> Sp
         clockwise,
         possible,
         blades_seen=blades_seen,
+        compared=compared,
     )
 
 
