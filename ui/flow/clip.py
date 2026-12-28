@@ -16,6 +16,7 @@ from ui.visit import LoadedClip, Sample, Visit, go_to, open_sample, open_upload
 from ui.wording import Wording
 
 TOP_SPEEDS = {"top_ceiling": 400.0, "top_table": 1500.0, "top_motor": 3000.0}
+DIRECTIONS = {"direction_unknown": None, "direction_clockwise": True, "direction_other": False}
 VIDEO_TYPES = ["mp4", "mov", "m4v"]
 
 
@@ -140,9 +141,24 @@ def _fan_area(say: Wording, clip: LoadedClip) -> Disc:
 def _details(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> SpeedSetup:
     info = clip.info
     blades = st.number_input(
-        say("blades"), 1, 24, known.blades if known else 3, key=f"blades-{clip.key}"
+        say("blades"),
+        1,
+        24,
+        known.blades if known else clip.found_blades or 3,
+        key=f"blades-{clip.key}",
     )
+    if clip.found_blades:
+        st.html(parts.small_print(say("blades_found", count=clip.found_blades)))
     top_rpm = _top_speed(say, clip, known)
+    direction = st.selectbox(
+        say("direction"),
+        list(DIRECTIONS),
+        index=list(DIRECTIONS.values()).index(known.clockwise if known else None),
+        format_func=say,
+        help=say("direction_help"),
+        # The answer page can set the direction too, and this box must then follow.
+        key=f"direction-{clip.key}-{known and known.clockwise}",
+    )
     capture_fps = st.number_input(
         say("capture_fps"),
         min_value=10.0,
@@ -167,7 +183,9 @@ def _details(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> SpeedS
             format_func=lambda colour: say(f"colour_{colour}"),
         )
     # The disc comes from the picture beside these fields.
-    return SpeedSetup(capture_fps, int(blades), Disc(0, 0, 1), top_rpm, marker_colour)
+    return SpeedSetup(
+        capture_fps, int(blades), Disc(0, 0, 1), top_rpm, marker_colour, DIRECTIONS[direction]
+    )
 
 
 def _top_speed(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> float | None:

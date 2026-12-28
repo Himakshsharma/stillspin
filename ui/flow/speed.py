@@ -1,5 +1,7 @@
 """Page 1: how fast does it turn?"""
 
+from dataclasses import replace
+
 import streamlit as st
 
 from evaluation.field_log import ANGLES, LIGHTS, REFERENCES, FieldTest
@@ -75,7 +77,11 @@ def _answer(
         if rpm is not None:
             sentence = "speed_sentence_mark" if marker_mode else "speed_sentence"
             facts = [say(sentence, passes_hz=rpm / 60 * repeats, blades=setup.blades)]
-        st.html(parts.answer(say, rpm, result.uncertainty_rpm or 0.0, *facts))
+            if result.wobble_hz is not None:
+                facts.append(say("wobble_sentence", freq_hz=result.wobble_hz, rpm=rpm))
+        elif result.verdict is Verdict.NOT_SURE and result.guess_rpm is not None:
+            facts = [say("guess_sentence")]
+        st.html(parts.answer(say, rpm, result, *facts))
         if kept_remark:
             st.html(parts.remark(kept_remark))
         elif result.verdict is Verdict.NOT_SURE:
@@ -128,6 +134,8 @@ def _several(
     result: SpeedResult,
     repeats: int,
 ) -> None:
+    if len({speed.clockwise for speed in result.possible}) == 2:
+        _ask_direction(say, visit, setup)
     speeds = _speed_list(result.possible)
     if setup.top_rpm is None:
         sentence = say("several_no_top", fps=result.fps, speeds=speeds)
@@ -141,12 +149,26 @@ def _several(
         st.rerun()
 
 
+def _ask_direction(say: Wording, visit: Visit, setup: SpeedSetup) -> None:
+    st.subheader(say("direction_question"))
+    st.write(say("direction_hint"))
+    with st.container(horizontal=True):
+        for name in ("direction_other", "direction_clockwise"):
+            if st.button(say(name), key=name, type="primary"):
+                visit.setup = replace(setup, clockwise=clip_steps.DIRECTIONS[name])
+                visit.forget_vibration()
+                st.rerun()
+
+
 def _methods(
     say: Wording, setup: SpeedSetup, inspection: SpeedInspection, rpm: float | None
 ) -> None:
     result = inspection.result
     st.write(say("methods_intro"))
     st.html(parts.methods_table(say, result))
+    seen_rpm = result.readings[0].rpm
+    if rpm is not None and seen_rpm is not None and rpm > result.limit_rpm:
+        st.html(parts.small_print(say("methods_folded", seen=seen_rpm, rpm=rpm)))
     if rpm is not None:
         st.html(parts.small_print(say("uncertainty_sentence")))
     st.html(parts.small_print(say("fact_limit", limit_rpm=result.limit_rpm)))

@@ -1,5 +1,13 @@
 # Decisions
 
+**Let the hub speak, but only when it is clear.** The first real clip was a hand-held ceiling fan at 30 fps. The blades fitted
+209 and 391 RPM equally well. Its hub moved 6.5 times a second, which is once per turn at 391 and nothing at 209. The rule asks
+for a peak 1.5 times above the noise floor and for silence at the other speeds, because a wrong choice here would look
+certain. One real clip is not proof, so it was also tried on 40 generated ones.
+
+**The rolling shutter was tried and dropped.** A phone reads its picture line by line, so the blades bend a little, and the bend
+depends on the true direction. On the real clip the bend could not be separated from perspective. It is not used.
+
 **Ask for the fastest possible speed.** A clip can never rule out faster speeds that look the same. The choice
 was between hiding that, always answering "not sure", or asking for one fact that is printed on most rating
 plates. If the user enters a wrong top speed, the result can still be wrong. This is the largest remaining risk.

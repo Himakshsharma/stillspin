@@ -10,7 +10,7 @@
 
 ## Frame rate
 
-Pick the row for your fan. Below this rate the app can only answer "not sure".
+Pick the row for your fan. Below this rate several speeds fit the clip. The hub or the direction may still settle it.
 
 | Machine | Fastest speed | 3 blades | 4 blades | 5 blades |
 |---|---|---|---|---|
@@ -24,11 +24,14 @@ that the fan does not have: red, yellow, green or blue.
 ## Setting up
 
 1. Rest the phone on something solid that does not touch the machine.
+   Holding it by hand works too, if something with edges that stands still is in the picture.
 2. Face the fan as directly as you can. A slant up to about 45° works.
 3. Let the fan fill about half of the picture, with some still background around it.
 4. Use daylight or a bright lamp. More light means a shorter exposure and sharper blades.
 5. Wait until the speed is steady, then record 5 to 10 seconds.
 6. Upload the original file. Chat apps change the frame rate and compress the picture.
+
+For a ceiling fan, keep the cap in the middle in view and sharp. Its small movement can settle the speed.
 
 For vibration, keep a part of the body with some detail in view (a screw, a label), and a still background
 with detail that does not touch the machine. Use the highest quality setting, because compression smooths out

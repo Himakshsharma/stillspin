@@ -55,17 +55,27 @@ def headline(title: str, line: str) -> str:
     return f'<h1 class="question">{escape(title)}</h1><p class="lead">{escape(line)}</p>'
 
 
-def answer(say: Wording, settled_rpm: float | None, margin_rpm: float, *sentences: str) -> str:
+def answer(say: Wording, settled_rpm: float | None, result: SpeedResult, *sentences: str) -> str:
     if settled_rpm is None:
-        figure = f'<span class="unsure">{say("not_sure")}</span>'
+        figure = f'<span class="unsure">{_unsettled(say, result)}</span>'
     else:
         # Rounded up, so the page never looks more exact than the reading is.
-        margin = max(1, int(np.ceil(margin_rpm)))
+        margin = max(1, int(np.ceil(result.uncertainty_rpm or 0)))
         figure = (
             f'<span class="digits">{settled_rpm:.0f}</span><span class="unit">RPM ± {margin}</span>'
         )
     lines = "".join(f"<p>{escape(sentence)}</p>" for sentence in sentences)
     return f'<div class="answer">{figure}{lines}</div>'
+
+
+def _unsettled(say: Wording, result: SpeedResult) -> str:
+    """The most that can be said without a settled speed."""
+    speeds = [f"{speed.rpm:.0f}" for speed in result.possible]
+    if len(speeds) == 2:
+        return say("one_or_other", first=speeds[0], second=speeds[1])
+    if result.guess_rpm is not None:
+        return say("guess", rpm=result.guess_rpm)
+    return say("not_sure")
 
 
 def movement_answer(

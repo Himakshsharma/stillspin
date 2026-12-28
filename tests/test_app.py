@@ -79,7 +79,7 @@ def test_one_click_gives_the_known_speed(app, file, rpm):
 def test_clip_that_is_too_slow_says_not_sure(app):
     text = page_text(open_sample(app, "speed", "exhaust-fan-30fps.mp4"))
     assert "Not sure" in text
-    assert "50, 400, 500, 850, 950, 1300 RPM" in text
+    assert "50, 400, 500, 850, 950, 1300, 1400 RPM" in text
     assert "Only a settled speed can go on a job card" in text
 
     click(app, "Keep these speeds and read a second clip")
@@ -126,7 +126,7 @@ def test_what_changed_works_with_readings_kept_by_hand(app):
     click(app, "Measure a video")
     app.button(key="motor-healthy.mp4").click().run()
     click(app, "Use as now")
-    assert "It shakes 49% less than before" in page_text(app)
+    assert "It shakes 48% less than before" in page_text(app)
 
 
 def test_wrong_blade_count_is_caught(app):
@@ -156,6 +156,18 @@ def test_freeze_check_starts_at_the_speed_a_second_clip_settled():
     page = widgets.freeze_page(Wording("en"), setup, inspection, 1300)
     shown = json.loads(re.search(r'id="clip">(.*?)</script>', page)[1])
     assert shown["rpm"] == pytest.approx(1300, abs=1)
+
+
+def test_direction_buttons_shorten_the_list(app):
+    open_sample(app, "speed", "exhaust-fan-30fps.mp4")
+    app.button(key="direction_clockwise").click().run()
+    one_way = page_text(app)
+    app.selectbox(key="direction-exhaust-fan-30fps.mp4-True").set_value("direction_other").run()
+    other_way = page_text(click(app, "Measure speed"))
+    lists = [
+        re.search(r"apart: ([\d, ]+) RPM", text)[1].split(", ") for text in (one_way, other_way)
+    ]
+    assert sorted(map(int, lists[0] + lists[1])) == [50, 400, 500, 850, 950, 1300, 1400]
 
 
 def test_generated_clips_never_count_as_real(app):

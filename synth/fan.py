@@ -48,10 +48,16 @@ class FanScene:
     flicker_depth: float = 0.0
     shake_px: float = 0.0
     shake_hz: float = 1.7
+    drift_px: float = 0.0
+    """How far the hand sinks and wanders from the first frame to the last."""
     vibration_px: float = 0.0
     """Side to side movement of the machine body, once per turn, zero to peak."""
     vibration_2x_px: float = 0.0
+    cap_wobble_px: float | None = None
+    """Draws a cap with a bright ring on the hub, moving this far once per turn."""
     plain_background: bool = False
+    dark_boards: bool = False
+    """Two boards behind the fan that hide the blades, as on a decorated ceiling."""
     dropped_frames: tuple[int, ...] = ()
     seed: int = 7
 
@@ -116,6 +122,9 @@ def render(scene: FanScene) -> Iterator[Frame]:
             tape = (marker[steps] * on_marker)[..., None]
             picture = picture * (1 - tape) + np.array(scene.marker_bgr, np.float32) * tape
         picture = picture * (1 - on_hub[..., None]) + 120.0 * on_hub[..., None]
+
+        if scene.cap_wobble_px is not None:
+            _paste_cap(picture, scene, time_s)
 
         picture = _shake(picture, scene, time_s)
         light = 1 + scene.flicker_depth * np.cos(
@@ -188,6 +197,12 @@ def _wall(scene: FanScene) -> NDArray[np.float32]:
     wall = np.full((scene.height_px, scene.width_px, 3), (196, 203, 206), np.float32)
     if not scene.plain_background:
         wall += _speckle(scene.height_px, scene.width_px, scene.seed + 1, 12)[..., None]
+    if scene.dark_boards:
+        disc = scene.disc
+        for side in (-1, 1):
+            corner = (round(disc.cx + side * 0.55 * disc.radius), round(disc.cy + side * 10))
+            far = (corner[0] + side * round(disc.radius), corner[1] + side * round(disc.radius))
+            cv2.rectangle(wall, corner, far, (52, 58, 62), cv2.FILLED)
     return wall
 
 
@@ -221,12 +236,31 @@ def _paste_body(
     picture[top : top + height, left : left + width] = moved[..., None] + METAL_BGR
 
 
+def _paste_cap(picture: NDArray[np.float32], scene: FanScene, time_s: float) -> None:
+    turn = np.radians(turned_deg(scene, time_s))
+    wobble_px = scene.cap_wobble_px or 0.0
+    size = 0.3 * scene.disc.radius
+    left, top = int(scene.disc.cx - 1.5 * size), int(scene.disc.cy - 1.5 * size)
+    rows, columns = np.mgrid[0 : int(3 * size), 0 : int(3 * size)].astype(np.float64)
+    away_x = columns + left - scene.disc.cx - wobble_px * np.cos(turn)
+    away_y = rows + top - scene.disc.cy - wobble_px * np.sin(turn)
+    away = np.hypot(away_x, away_y)
+    # One pixel of softness at each edge, as a lens gives.
+    cover = _soft_step(-away, -size, 1.5)
+    ring = _soft_step(away, 0.6 * size, 1.5) * _soft_step(-away, -0.8 * size, 1.5)
+    grey = (35 + 150 * ring).astype(np.float32)[..., None]
+    part = picture[top : top + len(rows), left : left + len(rows)]
+    part += (grey - part) * cover.astype(np.float32)[..., None]
+
+
 def _shake(picture: NDArray[np.float32], scene: FanScene, time_s: float) -> NDArray[np.float32]:
-    if scene.shake_px == 0:
+    if scene.shake_px == 0 and scene.drift_px == 0:
         return picture
     phase = 2 * np.pi * scene.shake_hz * time_s
     dx = scene.shake_px * np.sin(phase)
     dy = 0.6 * scene.shake_px * np.sin(1.31 * phase + 0.8)
+    dx += 0.6 * scene.drift_px * time_s / scene.duration_s
+    dy += scene.drift_px * time_s / scene.duration_s
     return cv2.warpAffine(
         picture,
         np.array([[1, 0, dx], [0, 1, dy]], np.float32),

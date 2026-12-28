@@ -1,0 +1,41 @@
+clip,true_rpm,cap_wobble_px,drift_px,dark_boards,verdict,reasons,possible_rpm,settled_by_hub,combined
+0,134.0,0.86,26.6,True,agreed,,134,False,134.0
+1,296.8,0.61,39.0,False,not_sure,too_near_limit,,False,
+2,291.8,0.16,6.5,True,not_sure,too_near_limit,,False,
+3,304.4,0.2,21.2,False,not_sure,too_near_limit,,False,
+4,373.9,0.07,10.0,True,agreed,,374,True,373.9
+5,199.9,0.73,25.2,True,agreed,,200,False,199.9
+6,205.7,0.48,9.8,False,agreed,,206,True,205.7
+7,349.9,0.55,31.0,False,agreed,,350,True,349.9
+8,303.2,0.73,13.2,False,not_sure,too_near_limit,,False,
+9,138.1,0.7,23.6,True,agreed,,138,False,138.1
+10,291.7,0.0,27.9,True,not_sure,too_near_limit,,False,
+11,179.3,0.2,32.8,True,agreed,,179,False,179.3
+12,329.3,0.2,28.7,True,agreed,,329,True,329.3
+13,379.6,0.2,29.4,True,agreed,,380,True,379.6
+14,384.3,0.43,15.0,False,agreed,,384,True,384.3
+15,398.8,0.41,22.6,False,several_possible,,201 399,False,
+16,268.5,0.81,24.9,True,agreed,,269,True,268.5
+17,229.3,0.53,17.5,False,agreed,,229,True,229.3
+18,216.6,0.3,11.6,True,agreed,,217,True,216.6
+19,300.1,0.15,36.3,False,not_sure,too_near_limit,,False,
+20,362.8,0.57,38.0,False,agreed,,363,True,362.8
+21,304.6,0.35,10.4,True,not_sure,too_near_limit,,False,
+22,342.4,0.55,22.9,True,agreed,,342,True,342.4
+23,159.0,0.22,16.0,True,agreed,,159,False,159.01
+24,295.2,0.65,17.5,False,not_sure,too_near_limit,,False,
+25,305.3,0.62,34.3,False,not_sure,too_near_limit,,False,
+26,250.0,0.74,23.6,False,agreed,,250,True,250.0
+27,131.9,0.26,28.6,True,agreed,,132,False,131.9
+28,379.0,0.87,29.7,True,agreed,,379,True,379.0
+29,143.3,0.4,20.8,False,agreed,,143,False,143.3
+30,251.8,0.17,10.2,True,agreed,,252,True,251.8
+31,385.8,0.41,10.4,True,agreed,,386,True,385.8
+32,215.8,0.45,17.1,True,agreed,,216,True,215.8
+33,312.1,0.82,22.2,False,not_sure,too_near_limit,,False,
+34,297.4,0.87,36.7,True,not_sure,too_near_limit,,False,
+35,350.8,0.59,15.9,True,agreed,,351,True,350.8
+36,220.2,0.62,37.2,True,several_possible,,220 380,False,
+37,237.7,0.86,21.0,True,agreed,,238,True,237.7
+38,384.6,0.04,24.2,True,several_possible,,215 385,False,
+39,372.6,0.06,27.0,True,several_possible,,227 373,False,

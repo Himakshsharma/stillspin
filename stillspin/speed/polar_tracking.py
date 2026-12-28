@@ -6,12 +6,17 @@ and never looks for a repeating frequency.
 """
 
 from dataclasses import dataclass
+from itertools import islice
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy import signal as dsp
 
+from stillspin.region import Disc
 from stillspin.speed.reading import SpeedReading, no_reading
-from stillspin.speed.signals import LEAST_REPEATS, FanSignals
+from stillspin.speed.signals import LEAST_REPEATS, FanSignals, collect
+from stillspin.steady import steady_frames
+from stillspin.video import ClipSource, iter_frames
 
 METHOD = "polar_tracking"
 # Finer angular detail than this is lost to motion blur on nearly every clip.
@@ -21,7 +26,16 @@ SHIFT_STEPS = 720
 # Average height of the correlation peak, where 1 is a perfect copy of the last
 # frame and random strips score about 0.2.
 LEAST_LIKENESS = 0.45
+# A wave 30 degrees out of step keeps a third of its say, one 60 degrees out keeps none.
+STRICT_STEP = 8
 CHUNK_FRAMES = 256
+# Places that change by less than this hold camera noise.
+LEAST_CHANGE_LEVELS = 2.0
+MOST_BLADES = 12
+# One second of slow motion, or eight seconds at 30 fps.
+COUNTED_FRAMES = 240
+# This share of the rings must count the same number of blades.
+SURE_OF_COUNT = 0.7
 
 
 @dataclass(frozen=True)
@@ -62,6 +76,10 @@ def follow(signals: FanSignals, blades: int) -> Turning | None:
     # that jumps about is noise, and gets little say.
     trust = np.abs(average) / np.mean(np.abs(change), axis=0).clip(1e-12)
     trust = trust * np.sqrt(np.abs(average) / np.abs(average).max())
+    # Seen at a slant, the blades look unevenly spaced, and the main wave leaks into the
+    # finer ones. A leak turns at the wrong rate, so a wave must keep step to be heard.
+    in_step = np.angle(average[0]) * waves / waves[0]
+    trust = trust * np.cos(np.angle(average) - in_step).clip(0) ** STRICT_STEP
 
     half_pitch_deg = 180 / repeats
     shifts_deg = np.linspace(-half_pitch_deg, half_pitch_deg, SHIFT_STEPS, endpoint=False)
@@ -85,26 +103,44 @@ def angular_parts(signals: FanSignals, waves: NDArray[np.int64]) -> NDArray[np.c
     """Fourier parts of each strip around the circle: frames x radii x waves."""
     light = signals.room_light / signals.room_light.mean()
     still = signals.strips.mean(axis=0)
+    usual_change = signals.strips.std(axis=0) + LEAST_CHANGE_LEVELS
     parts = np.empty((len(signals.strips), signals.strips.shape[1], len(waves)), np.complex128)
     for start in range(0, len(signals.strips), CHUNK_FRAMES):
         chunk = slice(start, start + CHUNK_FRAMES)
         # Subtracting the average strip removes the guard, the wall and the motor.
-        moving = signals.strips[chunk] / light[chunk, None, None] - still
+        # Dividing by the usual change makes a blade count as much in front of a dark
+        # board, where it hardly shows, as in front of a white ceiling.
+        moving = (signals.strips[chunk] / light[chunk, None, None] - still) / usual_change
         parts[chunk] = np.fft.rfft(moving, axis=2)[:, :, waves]
     return parts
 
 
-def count_blades(signals: FanSignals, most: int = 12) -> int | None:
-    """Guess the blade count from how often the pattern repeats around the circle."""
-    waves = np.arange(2, most + 1)
-    parts = angular_parts(signals, waves)
-    power = np.sum(np.abs(parts) ** 2, axis=(0, 1))
-    best = int(np.argmax(power))
-    # Three equal blades put nothing at 2, 4 or 5. A clear winner means a clear count.
-    others = np.delete(power, [i for i, wave in enumerate(waves) if wave % waves[best] == 0])
-    if len(others) and power[best] < 4 * others.max():
+def count_blades(signals: FanSignals) -> int | None:
+    """Count the blades that a walk around the circle meets at one moment.
+
+    Every place sees the same rhythm, only later or earlier. Once around the
+    circle, the delay adds up to exactly one beat per blade, however slanted the
+    view is and wherever a blade is hard to see.
+    """
+    light = signals.room_light / signals.room_light.mean()
+    moving = signals.strips / light[:, None, None] - signals.strips.mean(axis=0)
+    window = dsp.windows.hann(len(moving), sym=False)[:, None, None]
+    beats = np.fft.rfft(moving * window, axis=0)
+    # The slowest few steps hold the drift of the hand and the exposure.
+    beats[:LEAST_REPEATS] = 0
+    main = beats[int(np.argmax(np.sum(np.abs(beats) ** 2, axis=(1, 2))))]
+    turns = np.angle(np.roll(main, -1, axis=1) * np.conj(main)).sum(axis=1) / (2 * np.pi)
+    counts, votes = np.unique(np.abs(np.round(turns)).astype(int), return_counts=True)
+    winner = int(np.argmax(votes))
+    if votes[winner] < SURE_OF_COUNT * len(turns) or not 2 <= counts[winner] <= MOST_BLADES:
         return None
-    return int(waves[best])
+    return int(counts[winner])
+
+
+def blades_in_view(source: ClipSource, disc: Disc) -> int | None:
+    """Count the blades from the start of a clip, to fill in the form for the user."""
+    frames = islice(iter_frames(source), COUNTED_FRAMES)
+    return count_blades(collect(steady_frames(frames, disc), disc))
 
 
 def _likeness(

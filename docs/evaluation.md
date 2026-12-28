@@ -4,7 +4,11 @@ Every number here comes from a file in `evaluation/results/`, written by the com
 
 ## Real machines
 
-Not measured yet.
+No clip has been checked against a tachometer yet, so there is no error to report.
+
+One real clip has been tried: a 3-blade ceiling fan, held in the hand, 1080p at 30 fps, seen from the side in low light. All three
+methods agree on 208.5 RPM, which on this camera is the same picture as 391.5. The hub moves 6.5 times a second, which is once per
+turn at 391.5, and nothing moves at 3.5, so the app answers 391 RPM. The clip shows a private room and is not in the repository.
 
 What is ready:
 
@@ -33,25 +37,25 @@ Below the limit of the clip (52 clips)
 | Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
 |---|---|---|---|---|---|---|---|
 | brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.00% |
-| autocorrelation | 52 | 52 | 0 | 0 | 0.01% | 0.00% | 0.17% |
-| polar tracking | 52 | 52 | 0 | 1 | 0.31% | 0.12% | 3.03% |
-| optical flow | 52 | 52 | 0 | 47 | 14.78% | 6.86% | 93.42% |
-| combined | 52 | 46 | 6 | 0 | 0.00% | 0.00% | 0.06% |
+| autocorrelation | 52 | 52 | 0 | 0 | 0.01% | 0.00% | 0.16% |
+| polar tracking | 52 | 52 | 0 | 0 | 0.03% | 0.01% | 0.23% |
+| optical flow | 52 | 52 | 0 | 46 | 15.39% | 7.41% | 93.60% |
+| combined | 52 | 48 | 4 | 0 | 0.00% | 0.00% | 0.10% |
 
 Above the limit (68 clips)
 
 | Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
 |---|---|---|---|---|---|---|---|
-| brightness fft | 68 | 52 | 16 | 51 | 74.04% | 84.75% | 99.10% |
-| autocorrelation | 68 | 52 | 16 | 51 | 74.20% | 84.75% | 99.75% |
-| polar tracking | 68 | 35 | 33 | 34 | 64.26% | 75.00% | 98.86% |
-| optical flow | 68 | 41 | 27 | 41 | 74.63% | 83.99% | 98.23% |
+| brightness fft | 68 | 45 | 23 | 44 | 70.05% | 78.86% | 98.97% |
+| autocorrelation | 68 | 45 | 23 | 44 | 70.06% | 78.86% | 99.40% |
+| polar tracking | 68 | 43 | 25 | 42 | 69.21% | 77.66% | 98.35% |
+| optical flow | 68 | 41 | 27 | 41 | 75.00% | 83.78% | 98.57% |
 | combined | 68 | 0 | 68 | 0 | none | none | none |
 
 | True speed | Clips | One speed | Several listed | True speed on the list | Not sure |
 |---|---|---|---|---|---|
-| below the limit of the clip | 52 | 46 | 3 | 3 | 3 |
-| above the limit | 68 | 0 | 26 | 26 | 42 |
+| below the limit of the clip | 52 | 48 | 3 | 3 | 1 |
+| above the limit | 68 | 0 | 34 | 34 | 34 |
 
 Reading the tables:
 
@@ -62,17 +66,30 @@ Reading the tables:
 - Below the limit, "several listed" means that the speed was measurable but a faster one below the machine's top speed would
   look the same.
 
-### Measurable clips that got no answer
+### Measurable clips that got no single speed
 
-Three clips were below their limit and still got "not sure" (rows 54, 75 and 81 of `generated_speed.csv`).
+Four clips were below their limit and still got no single speed (rows 25, 37, 38 and 75 of `generated_speed.csv`). In the first
+three, a faster speed below the machine's top speed fitted as well, and the page listed both. Row 75 is 217.7 RPM with a limit of
+225, too near the limit, which is the intended behaviour.
 
-- **54 and 81, methods disagree.** The true speeds were 160.7 and 226.7 RPM. Polar tracking read 156.7 and 218.9, about 2.5% to 3.5%
-  low, while the other two were within 0.2%. The likely cause is that the blades move only a few degrees between frames, and
-  whatever stands still in the strip then pulls the measured shift towards zero. Comparing frames further apart should help
-  and has not been tried.
-- **75, too near the limit.** 217.7 RPM with a limit of 225. This is the intended behaviour.
+An earlier version also refused rows 54 and 81, because polar tracking read about 3% low on blades that move only a few degrees
+between frames. Balancing the contrast of the strip fixed both.
 
-Among the clips above the limit, the fan could not be found in 16. The app would have asked for the circle by hand.
+## Generated clips: filmed by hand
+
+The same command draws 40 clips of a 3-blade ceiling fan at 30 fps, seen from the side, with long exposure, a hand that shakes and
+drifts by 5 to 40 px, and dark boards behind half of the fans. The hub has a cap that moves by 0 to 1 px once per turn.
+Rows are in `generated_hand_held.csv`.
+
+| Result | Clips |
+|---|---|
+| One speed, and right | 25 |
+| One speed, and wrong | 0 |
+| Two speeds listed, the true one among them | 4 |
+| Not sure, too near the limit of 300 RPM | 11 |
+
+In 18 of the 25 the blades fitted two speeds and the hub settled it. In two of the four that stayed open the hub hardly
+moves. In the other two it does, but one speed is almost twice the other, or its movement is not clear enough.
 
 ## Generated clips: vibration
 

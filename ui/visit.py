@@ -14,8 +14,11 @@ import streamlit as st
 from evaluation.field_log import FieldTest, from_csv
 from stillspin.inspection import SpeedInspection, SpeedSetup, inspect_speed
 from stillspin.jobcard import JobCard
+from stillspin.places import Places, find_places
 from stillspin.region import Area, Disc, suggest_disc
+from stillspin.speed import blades_in_view
 from stillspin.speed.aliasing import PossibleSpeed
+from stillspin.steady import steady_images
 from stillspin.store import MachineLog
 from stillspin.vibration import VibrationReading
 from stillspin.video import ClipInfo, ClipSource, Image, early_images, probe
@@ -55,6 +58,8 @@ class LoadedClip:
     info: ClipInfo
     picture: Image
     found_disc: Disc | None
+    found_blades: int | None = None
+    places: Places | None = None
     sample: Sample | None = None
 
     @property
@@ -162,8 +167,12 @@ def open_upload(upload: BytesIO, name: str) -> LoadedClip:
 
 def _load(source: ClipSource, key: str, title: str, sample: Sample | None = None) -> LoadedClip:
     info = probe(source)
-    images = early_images(source, info)
-    return LoadedClip(key, source, title, info, images[0], suggest_disc(images), sample)
+    images = steady_images(early_images(source, info))
+    disc = suggest_disc(images)
+    # A sample says how many blades it has.
+    blades = blades_in_view(source, disc) if disc and sample is None else None
+    places = find_places(images, disc) if disc and sample is None else None
+    return LoadedClip(key, source, title, info, images[0], disc, blades, places, sample)
 
 
 def _published_tests() -> list[FieldTest]:

@@ -13,6 +13,9 @@ The pictures come from `python docs/make_diagrams.py`, which measures a generate
 `video.py` reads the frame times from the file. If the clip is slow motion, the times are multiplied by
 playback rate / capture rate, so everything after this step is in real seconds.
 
+`steady.py` takes out the movement of the hand. It follows small details that do not belong to the fan and lays every frame over
+the first one. Without this, the edge of a dark board that slides a few pixels changes the brightness more than a blurred blade.
+
 `region.py` finds the fan. It takes 48 early frames and looks for the area where brightness changes most.
 The outline of that area is fitted with an ellipse, because a circle seen from the side is an ellipse.
 
@@ -54,14 +57,21 @@ shared among all of them.
 
 In the polar strip a turn is a sideways shift. For each pair of frames, phase correlation finds that shift.
 
-1. Subtract the average strip. This removes everything that stands still, such as the guard and the wall.
+1. Subtract the average strip. This removes everything that stands still, such as the guard and the wall. Divide by the usual
+   change at each place, so that a blade counts as much in front of a dark board as in front of a white ceiling.
 2. Take the Fourier parts of the strip around the circle. Only waves that repeat once per blade are used:
    3, 6, 9 and so on for 3 blades.
 3. A shift changes the phase of each wave. Combine the phases and find the shift that explains them best.
+   From the side the blades look unevenly spaced, and the main wave leaks into the finer ones. A wave that does not keep
+   step with the main one is therefore ignored.
 4. Add up the shifts and fit a line through angle against time. The slope is the speed.
 
 Example: at 120 fps the fan turns 1800° / 120 = 15° between frames. 15° × 120 / 6 = 300 RPM.
 This method also gives the direction.
+
+**Counting the blades.** Every place in the circle sees the same rhythm, only later or earlier. Once around the circle, the delay
+adds up to exactly one beat per blade. This whole number does not depend on the angle of view or on places where a blade is
+hard to see. The app fills in the form with it.
 
 ## For comparison: optical flow
 
@@ -90,7 +100,7 @@ both sit at the same frequency.
 ![Seen speed against true speed](images/aliasing.png)
 
 At 30 fps, a blade that moves on by 0.35 of a gap and one that moves on by 1.35 gaps give the same picture.
-So do 210, 390, 810 and 990 RPM for a 3-blade fan. **Nothing in the clip can tell them apart**, and all three
+So do 210, 390, 810 and 990 RPM for a 3-blade fan. **The blades cannot tell them apart**, and all three
 methods agree on the same wrong answer.
 
 The highest speed that a clip can measure:
@@ -100,12 +110,20 @@ The highest speed that a clip can measure:
 For 3 blades at 30 fps that is 300 RPM, so the worked example sits exactly on the limit. It needs 60 fps.
 
 The app therefore asks for the fastest speed the machine could reach. If only one candidate is below it,
-that is the answer. If several are, the plate says "Not sure" and lists them all. A second clip at another
-frame rate removes the candidates that do not fit both.
+that is the answer. If several are, the page lists them all. Three things can shorten the list:
+
+- **The hub** (`speed/wobble.py`). No fan is perfectly balanced, so its hub moves a little, once per turn. That is slower than
+  the blades by the blade count, and the same camera can still see it. The app finds a patch on the hub, follows it, and looks
+  for movement at the once-per-turn frequency of each speed on the list. For 209 and 391 RPM these are 3.5 and 6.5 Hz. A speed is
+  chosen only if its movement stands clearly above the noise and the others show none. A well-balanced hub settles nothing.
+- **The direction.** 391 RPM one way looks like 209 RPM the other way at 30 fps. The user can see the real direction while
+  the fan slows down.
+- **A second clip** at another frame rate removes the speeds that do not fit both.
 
 ## Saying "not sure"
 
-All of these must hold, or no speed is shown:
+All of these must hold, or no speed is counted. If one fails and two methods still agree, the page shows "Maybe ... RPM" and says
+that it is a guess. A guess never goes on a job card or into the accuracy figures.
 
 | Check | Limit | Where |
 |---|---|---|

@@ -63,7 +63,7 @@ def test_compression_can_only_hide_movement(clip_file):
     [
         (FanScene(**BASE, plain_background=True), None, "still_too_plain"),
         (FanScene(**BASE, shake_px=19), Area(200, 60, 60, 30), "area_on_blades"),
-        (FanScene(**BASE, shake_px=19), Area(60, 60, 72, 36), "camera_moved"),
+        (FanScene(**BASE | {"height_px": 900}, shake_px=36), Area(60, 60, 72, 36), "camera_moved"),
         (FanScene(**BASE), Area(300, 390, 60, 30), "areas_overlap"),
         (FanScene(**BASE), Area(60, 60, 20, 10), "area_too_small"),
         (FanScene(**BASE), Area(0, 60, 60, 30), "still_near_edge"),

@@ -23,6 +23,8 @@ from evaluation.scoring import (
 )
 from stillspin.inspection import SpeedSetup, inspect_speed, inspect_vibration
 from stillspin.region import suggest_disc
+from stillspin.speed import Verdict
+from stillspin.steady import steady_images
 from stillspin.video import early_images, probe
 from synth.fan import FanScene, write_clip
 
@@ -30,6 +32,7 @@ Rows = Sequence[Mapping[str, str]]
 
 RESULTS = Path(__file__).parent / "results"
 SPEED_CLIPS = 120
+HAND_HELD_CLIPS = 40
 MACHINES = (
     # name, fastest speed, blade counts
     ("ceiling fan", 400, (3, 4)),
@@ -81,7 +84,7 @@ def measure_speeds(folder: Path) -> None:
     for index, case in enumerate(speed_cases(SPEED_CLIPS)):
         path = write_clip(case.scene, folder / "speed.mp4", crf=24)
         info = probe(path)
-        disc = suggest_disc(early_images(path, info))
+        disc = suggest_disc(steady_images(early_images(path, info)))
         found: dict[str, float | None] = dict.fromkeys((*METHOD_NAMES, COMBINED))
         verdict, reasons, possible = "not_sure", "fan_not_found", ""
         if disc is not None:
@@ -106,6 +109,78 @@ def measure_speeds(folder: Path) -> None:
             }
         )
     _write(RESULTS / "generated_speed.csv", rows)
+
+
+def hand_held_cases(count: int) -> Iterator[Case]:
+    """Ceiling fans filmed at 30 fps from the side, with a moving hand and little light."""
+    pick = np.random.default_rng(29)
+    for index in range(count):
+        rpm = round(float(pick.uniform(120, 400)), 1)
+        yield Case(
+            "ceiling fan",
+            400,
+            FanScene(
+                rpm=rpm,
+                blades=3,
+                width_px=960,
+                height_px=720,
+                clockwise=bool(pick.integers(2)),
+                start_deg=float(pick.uniform(0, 360)),
+                exposure_s=float(pick.uniform(1 / 120, 1 / 50)),
+                readout_s=float(pick.uniform(0, 0.02)),
+                noise_levels=float(pick.uniform(2, 6)),
+                brightness=float(pick.uniform(0.4, 0.9)),
+                squash=float(pick.uniform(0.65, 1.0)),
+                tilt_deg=float(pick.uniform(0, 180)),
+                flicker_hz=100.0,
+                flicker_depth=float(pick.choice([0, 0.05])),
+                shake_px=float(pick.uniform(0.5, 3)),
+                shake_hz=float(pick.uniform(0.4, 1.5)),
+                drift_px=float(pick.uniform(5, 40)),
+                dark_boards=bool(pick.integers(2)),
+                # Some hubs are too well balanced to tell anything.
+                cap_wobble_px=float(pick.uniform(0, 1)),
+                seed=1000 + index,
+            ),
+        )
+
+
+def measure_hand_held(folder: Path) -> None:
+    rows = []
+    pairs: list[tuple[float, float | None]] = []
+    for index, case in enumerate(hand_held_cases(HAND_HELD_CLIPS)):
+        path = write_clip(case.scene, folder / "hand.mp4", crf=22)
+        info = probe(path)
+        disc = suggest_disc(steady_images(early_images(path, info)))
+        verdict, reasons, possible, wobble = "not_sure", "fan_not_found", "", False
+        rpm: float | None = None
+        if disc is not None:
+            setup = SpeedSetup(case.scene.capture_fps, case.scene.blades, disc, case.top_rpm)
+            result = inspect_speed(path, info, setup).result
+            verdict = str(result.verdict)
+            reasons = " ".join(reason.key for reason in result.reasons)
+            possible = " ".join(f"{speed.rpm:.0f}" for speed in result.possible)
+            rpm = result.rpm if result.verdict is Verdict.AGREED else None
+            wobble = result.wobble_hz is not None
+        pairs.append((case.scene.rpm, rpm))
+        rows.append(
+            {
+                "clip": index,
+                "true_rpm": case.scene.rpm,
+                "cap_wobble_px": round(case.scene.cap_wobble_px or 0, 2),
+                "drift_px": round(case.scene.drift_px, 1),
+                "dark_boards": case.scene.dark_boards,
+                "verdict": verdict,
+                "reasons": reasons,
+                "possible_rpm": possible,
+                "settled_by_hub": wobble,
+                COMBINED: None if rpm is None else round(rpm, 2),
+            }
+        )
+    _write(RESULTS / "generated_hand_held.csv", rows)
+    table = as_markdown([score(COMBINED, pairs)])
+    (RESULTS / "generated_hand_held_summary.md").write_text(table, encoding="utf-8")
+    print(table)
 
 
 def summarise_speeds() -> None:
@@ -206,6 +281,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         measure_speeds(Path(folder))
         summarise_speeds()
+        measure_hand_held(Path(folder))
         measure_vibrations(Path(folder))
 
 

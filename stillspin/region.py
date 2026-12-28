@@ -12,6 +12,9 @@ from stillspin.video import Image
 # The hub barely changes as it turns, and the blade tips are often cut off by the guard.
 INNER_RADIUS = 0.35
 OUTER_RADIUS = 0.92
+# The cap under a ceiling fan hangs nearer to the camera than the blades, so from the
+# side it is seen away from the middle of the circle.
+HUB_ZONE = 0.55
 # Moving pixels are those above this share of the strongest movement in the frame.
 MOVEMENT_SHARE = 0.35
 # A fan smaller than this share of the frame gives blades only a few pixels wide.
@@ -81,6 +84,11 @@ class Area:
             np.linspace(self.y, self.y + self.height, 9),
         )
         return bool(disc.contains(xs, ys).any())
+
+    def is_inside(self, disc: Disc) -> bool:
+        xs = np.array([self.x, self.x + self.width, self.x, self.x + self.width])
+        ys = np.array([self.y, self.y, self.y + self.height, self.y + self.height])
+        return bool(disc.contains(xs, ys).all())
 
     def overlaps(self, other: "Area") -> bool:
         return (

@@ -173,6 +173,12 @@ def _details(say: Wording, reading: VibrationReading, mm_per_px: float | None) -
 
 def start_shapes(clip: LoadedClip, setup: SpeedSetup) -> widgets.Shapes:
     sample = clip.sample
+    if clip.places is not None:
+        return {
+            "disc": widgets.disc_shape(setup.disc),
+            "body": widgets.area_shape(clip.places.hub),
+            "still": widgets.area_shape(clip.places.still),
+        }
     return {
         "disc": widgets.disc_shape(setup.disc),
         "body": _box((sample and sample.body) or BODY_START, clip),

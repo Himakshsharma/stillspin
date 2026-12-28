@@ -5,18 +5,25 @@ the user sees. They are scaled up here where the full size is needed.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import islice
 
 import numpy as np
 
 from stillspin.freeze import PreviewRecorder
+from stillspin.places import find_places
+from stillspin.problems import ClipProblem
 from stillspin.region import INNER_RADIUS, OUTER_RADIUS, Area, Disc
-from stillspin.speed import FanSignals, SpeedResult, collect, measure_speed
+from stillspin.speed import FanSignals, SpeedResult, Verdict, collect, measure_speed
+from stillspin.speed.wobble import that_fit_the_wobble
+from stillspin.steady import steady_frames, steady_images
 from stillspin.vibration import VibrationReading, measure_vibration
-from stillspin.video import ClipInfo, ClipSource, iter_frames, iter_grey_frames
+from stillspin.video import ClipInfo, ClipSource, early_images, iter_frames, iter_grey_frames
 
 # Enough blade passes to see the rhythm, few enough to count them.
 TRACE_PASSES = 8
+# Twenty seconds at 30 fps. Full-size frames are slow to follow.
+HUB_FRAMES = 600
 
 
 @dataclass(frozen=True)
@@ -26,6 +33,8 @@ class SpeedSetup:
     disc: Disc
     top_rpm: float | None = None
     marker_colour: str | None = None
+    clockwise: bool | None = None
+    """Which way the fan turns as the camera sees it, if the user knows."""
 
 
 @dataclass(frozen=True)
@@ -41,9 +50,11 @@ class SpeedInspection:
 
 def inspect_speed(source: ClipSource, info: ClipInfo, setup: SpeedSetup) -> SpeedInspection:
     recorder = PreviewRecorder.for_clip(setup.disc, info, setup.capture_fps)
-    frames = iter_frames(source, info.time_scale(setup.capture_fps))
+    frames = steady_frames(iter_frames(source, info.time_scale(setup.capture_fps)), setup.disc)
     signals = collect(recorder.watch(frames), setup.disc, setup.marker_colour)
-    result = measure_speed(signals, setup.blades, setup.top_rpm)
+    result = measure_speed(signals, setup.blades, setup.top_rpm, setup.clockwise)
+    if result.verdict is Verdict.SEVERAL_POSSIBLE:
+        result = _ask_the_hub(source, info, setup, result)
     return SpeedInspection(
         result,
         _trace(signals, setup, result.rpm),
@@ -51,6 +62,38 @@ def inspect_speed(source: ClipSource, info: ClipInfo, setup: SpeedSetup) -> Spee
         recorder.pictures,
         recorder.preview_disc,
         recorder.size,
+    )
+
+
+def _ask_the_hub(
+    source: ClipSource, info: ClipInfo, setup: SpeedSetup, result: SpeedResult
+) -> SpeedResult:
+    """Try to leave fewer speeds on the list. The clip may well not show the hub."""
+    places = find_places(steady_images(early_images(source, info)), setup.disc)
+    if places is None:
+        return result
+    full_size = 1 / info.analysis_scale
+    frames = islice(iter_grey_frames(source, info.time_scale(setup.capture_fps)), HUB_FRAMES)
+    try:
+        reading = measure_vibration(
+            frames,
+            places.hub.scaled(full_size),
+            places.still.scaled(full_size),
+            setup.disc.scaled(full_size),
+            None,
+        )
+    except ClipProblem:
+        return result
+    fitting = that_fit_the_wobble(result.possible, reading)
+    if len(fitting) == len(result.possible):
+        return result
+    return replace(
+        result,
+        verdict=Verdict.AGREED if len(fitting) == 1 else Verdict.SEVERAL_POSSIBLE,
+        rpm=fitting[0].rpm,
+        clockwise=fitting[0].clockwise,
+        possible=fitting,
+        wobble_hz=fitting[0].rpm / 60,
     )
 
 

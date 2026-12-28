@@ -1,7 +1,7 @@
 """How much the machine body shakes, with the camera's own movement taken out."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -10,7 +10,7 @@ from scipy import ndimage
 from scipy import signal as dsp
 
 from stillspin.problems import ClipProblem
-from stillspin.region import Area, Disc
+from stillspin.region import HUB_ZONE, Area, Disc
 from stillspin.speed.signals import even_grid, resample
 from stillspin.video import MIN_FRAMES, Frame, Image
 
@@ -25,8 +25,9 @@ LEAST_SIMILARITY = 0.6
 # Average brightness slope, in grey levels per pixel, along the plainest direction.
 LEAST_TEXTURE = 1.0
 # Past this share of the picture width, perspective makes near and far parts of
-# the scene move by different amounts and the subtraction stops being fair.
-MOST_CAMERA_MOVEMENT = 0.05
+# the scene move by different amounts and the subtraction stops being fair. A slow
+# drift within this is harmless, because slow movement is left out of the spectrum.
+MOST_CAMERA_MOVEMENT = 0.1
 # Random error rarely passes four times its own median: about 1 time in 65,000
 # for each frequency.
 CLEAR_OF_FLOOR = 4.0
@@ -237,7 +238,8 @@ def _lines(
 def _check_areas(body: Area, still: Area, disc: Disc) -> None:
     if min(body.width, body.height, still.width / 2, still.height) < SMALLEST_AREA_PX:
         raise ClipProblem("area_too_small", least=SMALLEST_AREA_PX)
-    if body.touches_disc(disc) or still.touches_disc(disc):
+    on_hub = body.is_inside(replace(disc, radius=HUB_ZONE * disc.radius))
+    if (body.touches_disc(disc) and not on_hub) or still.touches_disc(disc):
         raise ClipProblem("area_on_blades")
     if body.overlaps(still):
         raise ClipProblem("areas_overlap")

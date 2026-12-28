@@ -194,6 +194,10 @@ def area_from(shape: Mapping[str, float]) -> Area:
     return Area(shape["x"], shape["y"], 2 * shape["side"], shape["side"])
 
 
+def area_shape(area: Area) -> dict[str, float]:
+    return {"x": area.x, "y": area.y, "side": area.height}
+
+
 def freeze_page(
     say: Wording, setup: SpeedSetup, inspection: SpeedInspection, settled_rpm: float | None
 ) -> str | None:

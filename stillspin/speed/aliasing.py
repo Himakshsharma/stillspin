@@ -48,7 +48,9 @@ def possible_speeds(
             backwards = None if clockwise is None else not clockwise
             found.append(PossibleSpeed(extra_steps * step_rpm - rpm, backwards))
     found = [speed for speed in found if speed.rpm <= highest or speed.rpm == rpm]
-    return sorted(found, key=lambda speed: speed.rpm)[:MOST_LISTED]
+    found.sort(key=lambda speed: speed.rpm)
+    # With a top speed the list must be complete, or the true speed could be missing.
+    return found if top_rpm else found[:MOST_LISTED]
 
 
 def in_both(first: list[PossibleSpeed], second: list[PossibleSpeed]) -> list[PossibleSpeed]:
