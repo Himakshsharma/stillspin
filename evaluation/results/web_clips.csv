@@ -1,0 +1,5 @@
+file,blades_seen,verdict,possible_rpm,from_s,to_s,one_spot_rpm,hub_px,hub_note,reasons
+dark-3-blades-switched-on.mp4,3,not_sure,,,,,,no hub to follow,speed_moving
+white-3-blades-speeding-up.mp4,3,agreed,304.0,17.5,23.3,303.9,0.29,303.4 RPM,
+fan-motor-with-2-arms.mp4,,agreed,85.3,2.5,4.5,84.8,,no hub to follow,
+grey-3-blades-short.mp4,,not_sure,,,,,,no hub to follow,blades_not_followed

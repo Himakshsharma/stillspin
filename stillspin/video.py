@@ -143,13 +143,19 @@ def iter_grey_frames(source: ClipSource, time_scale: float = 1.0) -> Iterator[Fr
         yield Frame((decoded.time - first_time_s) * time_scale, _upright(image, decoded))
 
 
-def early_images(source: ClipSource, info: ClipInfo, count: int = 48) -> list[Image]:
-    """A few small frames from the start, spread out so that a slow fan still moves."""
+def early_images(
+    source: ClipSource, info: ClipInfo, count: int = 48, start: float = 0.0
+) -> list[Image]:
+    """A few small frames, spread out so that a slow fan still moves.
+
+    `start` is how far into the clip to begin, as a share of its length.
+    """
     # 48 frames at 30 per second is 1.6 s, about two turns of a slow ceiling fan.
     step = max(1, min(round(info.likely_capture_fps / 30), info.frame_count // count))
     # Evenly spaced frames would act as a strobe: at 1200 RPM every eighth frame of a
     # 240 fps clip shows the blades in the same place. So the spacing varies.
-    wanted = {turn * step + turn % step for turn in range(count)}
+    skipped = round(start * info.frame_count)
+    wanted = {skipped + turn * step + turn % step for turn in range(count)}
     images = []
     for index, frame in enumerate(iter_frames(source)):
         if index in wanted:

@@ -4,7 +4,7 @@ Areas and discs are given in the small analysis picture, because that is what
 the user sees. They are scaled up here where the full size is needed.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import islice
 
@@ -12,18 +12,48 @@ import numpy as np
 
 from stillspin.freeze import PreviewRecorder
 from stillspin.places import find_places
-from stillspin.problems import ClipProblem
-from stillspin.region import INNER_RADIUS, OUTER_RADIUS, Area, Disc
-from stillspin.speed import FanSignals, SpeedResult, Verdict, collect, measure_speed
+from stillspin.problems import ClipProblem, Reason
+from stillspin.region import INNER_RADIUS, OUTER_RADIUS, Area, Disc, suggest_disc
+from stillspin.speed import (
+    FanSignals,
+    SpeedResult,
+    Verdict,
+    changes,
+    collect,
+    measure_speed,
+    measure_steady_part,
+    speed_over_time,
+)
 from stillspin.speed.wobble import that_fit_the_wobble
 from stillspin.steady import steady_frames, steady_images
 from stillspin.vibration import VibrationReading, measure_vibration
-from stillspin.video import ClipInfo, ClipSource, early_images, iter_frames, iter_grey_frames
+from stillspin.video import (
+    ClipInfo,
+    ClipSource,
+    Frame,
+    Image,
+    early_images,
+    iter_frames,
+    iter_grey_frames,
+)
 
 # Enough blade passes to see the rhythm, few enough to count them.
 TRACE_PASSES = 8
 # Twenty seconds at 30 fps. Full-size frames are slow to follow.
 HUB_FRAMES = 600
+
+
+# People often start recording before they switch the fan on, so look again later.
+LOOKS = (0.0, 0.4, 0.7)
+# These can all mean that the speed changed during the clip.
+SIGNS_OF_CHANGE = {
+    "blades_not_followed",
+    "methods_disagree",
+    "no_clear_repeat",
+    "no_movement",
+    "speed_changed",
+    "too_few_turns",
+}
 
 
 @dataclass(frozen=True)
@@ -42,22 +72,46 @@ class SpeedInspection:
     result: SpeedResult
     trace: Sequence[tuple[float, float]]
     """Seconds and brightness at one point on the blade circle."""
+    course: Sequence[tuple[float, float]]
+    """Seconds and RPM through the clip. Empty if the speed held steady."""
     preview_times_s: Sequence[float]
     preview_pictures: Sequence[bytes]
     preview_disc: Disc | None
     preview_size: tuple[int, int]
 
 
+def look_for_fan(source: ClipSource, info: ClipInfo) -> tuple[list[Image], Disc | None]:
+    """A few steadied pictures, and the disc if something turns in them."""
+    first_look = steady_images(early_images(source, info))
+    disc = suggest_disc(first_look)
+    if disc is not None:
+        return first_look, disc
+    for start in LOOKS[1:]:
+        images = early_images(source, info, start=start)
+        disc = suggest_disc(steady_images(images)) if images else None
+        if disc is not None:
+            return steady_images(images), disc
+    return first_look, None
+
+
 def inspect_speed(source: ClipSource, info: ClipInfo, setup: SpeedSetup) -> SpeedInspection:
     recorder = PreviewRecorder.for_clip(setup.disc, info, setup.capture_fps)
-    frames = steady_frames(iter_frames(source, info.time_scale(setup.capture_fps)), setup.disc)
-    signals = collect(recorder.watch(frames), setup.disc, setup.marker_colour)
+    signals = collect(recorder.watch(_frames(source, info, setup)), setup.disc, setup.marker_colour)
     result = measure_speed(signals, setup.blades, setup.top_rpm, setup.clockwise)
-    if result.verdict is Verdict.SEVERAL_POSSIBLE:
+    course: list[tuple[float, float]] = []
+    if SIGNS_OF_CHANGE & {reason.key for reason in result.reasons}:
+        result, course = _follow_the_change(signals, setup, result)
+    if result.steady_part_s is not None:
+        # The freeze check must show the part that was measured.
+        recorder = PreviewRecorder.for_clip(setup.disc, info, setup.capture_fps)
+        for _ in recorder.watch(_within(_frames(source, info, setup), result.steady_part_s)):
+            pass
+    elif result.verdict is Verdict.SEVERAL_POSSIBLE:
         result = _ask_the_hub(source, info, setup, result)
     return SpeedInspection(
         result,
         _trace(signals, setup, result.rpm),
+        course,
         recorder.times_s,
         recorder.pictures,
         recorder.preview_disc,
@@ -65,12 +119,36 @@ def inspect_speed(source: ClipSource, info: ClipInfo, setup: SpeedSetup) -> Spee
     )
 
 
+def _frames(source: ClipSource, info: ClipInfo, setup: SpeedSetup) -> Iterator[Frame]:
+    return steady_frames(iter_frames(source, info.time_scale(setup.capture_fps)), setup.disc)
+
+
+def _within(frames: Iterable[Frame], part_s: tuple[float, float]) -> Iterator[Frame]:
+    return (frame for frame in frames if part_s[0] <= frame.time_s <= part_s[1])
+
+
+def _follow_the_change(
+    signals: FanSignals, setup: SpeedSetup, whole_clip: SpeedResult
+) -> tuple[SpeedResult, list[tuple[float, float]]]:
+    """Look for a steady part. Failing that, say how the speed changed."""
+    course = speed_over_time(signals, setup.blades)
+    speeds = [rpm for _, rpm in course]
+    changed = len(speeds) > 1 and changes(speeds)
+    part = measure_steady_part(signals, setup.blades, course, setup.top_rpm, setup.clockwise)
+    if part is not None:
+        return part, course if changed else []
+    if not changed:
+        return whole_clip, []
+    moving = Reason("speed_moving", {"first_rpm": speeds[0], "last_rpm": speeds[-1]})
+    return replace(whole_clip, reasons=[moving], guess_rpm=None), course
+
+
 def _ask_the_hub(
     source: ClipSource, info: ClipInfo, setup: SpeedSetup, result: SpeedResult
 ) -> SpeedResult:
     """Try to leave fewer speeds on the list. The clip may well not show the hub."""
     places = find_places(steady_images(early_images(source, info)), setup.disc)
-    if places is None:
+    if places is None or places.still is None:
         return result
     full_size = 1 / info.analysis_scale
     frames = islice(iter_grey_frames(source, info.time_scale(setup.capture_fps)), HUB_FRAMES)
@@ -102,14 +180,17 @@ def inspect_vibration(
     info: ClipInfo,
     setup: SpeedSetup,
     body: Area,
-    still: Area,
+    still: Area | None,
     rpm: float | None,
+    part_s: tuple[float, float] | None = None,
 ) -> VibrationReading:
+    """`part_s` limits the reading to the part in which the speed held steady."""
     full_size = 1 / info.analysis_scale
+    frames = iter_grey_frames(source, info.time_scale(setup.capture_fps))
     return measure_vibration(
-        iter_grey_frames(source, info.time_scale(setup.capture_fps)),
+        _within(frames, part_s) if part_s else frames,
         body.scaled(full_size),
-        still.scaled(full_size),
+        still.scaled(full_size) if still else None,
         setup.disc.scaled(full_size),
         rpm,
     )

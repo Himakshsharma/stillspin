@@ -1,6 +1,6 @@
 """Ask all three methods and decide whether the answer can be trusted."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import pairwise
 from types import ModuleType
@@ -17,6 +17,7 @@ from stillspin.speed.aliasing import (
 )
 from stillspin.speed.reading import SpeedReading
 from stillspin.speed.signals import FanSignals
+from stillspin.video import MIN_FRAMES
 
 METHODS: tuple[ModuleType, ...] = (brightness_fft, autocorrelation, polar_tracking)
 
@@ -27,6 +28,18 @@ AGREEMENT_RPM = 1.5
 LARGEST_UNCERTAINTY_SHARE = 0.05
 # Start, middle and end of the clip, each half as long as the whole.
 CLIP_PARTS = ((0.0, 0.5), (0.25, 0.75), (0.5, 1.0))
+
+# Where to look when the speed changes during the clip: long parts first, late ones first,
+# because a fan that was just switched on settles towards the end.
+STEADY_SHARES = (0.6, 0.4, 0.25)
+STEADY_STEP = 0.1
+LEAST_STEADY_S = 2.0
+# One point of the speed chart covers this long. Shorter pieces hold too few blade passes.
+CHART_PIECE_S = 2.0
+CHART_STEP_S = 0.5
+LEAST_CHART_SHARE = 0.4
+# A real change is larger than the scatter between two short pieces.
+REAL_CHANGE_SHARE = 0.15
 
 
 class Verdict(StrEnum):
@@ -51,6 +64,8 @@ class SpeedResult:
     """The best that can be said when the checks fail. Never counted as an answer."""
     wobble_hz: float | None = None
     """How often the hub moves, if that ruled out speeds that the blades allow."""
+    steady_part_s: tuple[float, float] | None = None
+    """The part of the clip that was measured, if the speed changed outside it."""
     compared: SpeedReading | None = None
     """Optical flow, shown beside the others. It has no say in the verdict."""
 
@@ -127,6 +142,54 @@ def measure_speed(
         blades_seen=blades_seen,
         compared=compared,
     )
+
+
+def measure_steady_part(
+    signals: FanSignals,
+    blades: int,
+    course: list[tuple[float, float]],
+    top_rpm: float | None,
+    turns_clockwise: bool | None = None,
+) -> SpeedResult | None:
+    """Measure the longest part of the clip in which every check passes.
+
+    `course` is the speed through the clip. It saves trying parts that cannot pass.
+    """
+    for share in STEADY_SHARES:
+        if share * signals.duration_s < LEAST_STEADY_S:
+            break
+        for start in np.arange(1 - share, -1e-9, -STEADY_STEP):
+            part = signals.part(start, start + share)
+            first_s, last_s = float(part.frame_times_s[0]), float(part.frame_times_s[-1])
+            speeds = [rpm for time_s, rpm in course if first_s <= time_s <= last_s]
+            if len(part.frame_times_s) < MIN_FRAMES or not speeds or changes(speeds):
+                continue
+            result = measure_speed(part, blades, top_rpm, turns_clockwise)
+            if result.verdict is not Verdict.NOT_SURE:
+                return replace(result, steady_part_s=(first_s, last_s))
+    return None
+
+
+def speed_over_time(signals: FanSignals, blades: int) -> list[tuple[float, float]]:
+    """Seconds and RPM through the clip, only where at least two methods agree."""
+    times_s = signals.frame_times_s
+    course = []
+    pieces = 0
+    for middle_s in np.arange(
+        times_s[0] + CHART_PIECE_S / 2, times_s[-1] - CHART_PIECE_S / 2, CHART_STEP_S
+    ):
+        inside = np.flatnonzero(np.abs(times_s - middle_s) <= CHART_PIECE_S / 2)
+        piece = signals.part(inside[0] / len(times_s), (inside[-1] + 1) / len(times_s))
+        rpm = _closest_pair([method.measure(piece, blades) for method in METHODS])
+        pieces += 1
+        if rpm is not None:
+            course.append((float(middle_s), rpm))
+    # A few points out of many are chance, as in a film that cuts between scenes.
+    return course if len(course) >= LEAST_CHART_SHARE * pieces else []
+
+
+def changes(speeds: list[float]) -> bool:
+    return max(speeds) - min(speeds) > REAL_CHANGE_SHARE * max(speeds)
 
 
 def _closest_pair(readings: list[SpeedReading]) -> float | None:

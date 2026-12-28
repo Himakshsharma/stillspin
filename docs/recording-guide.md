@@ -28,7 +28,8 @@ that the fan does not have: red, yellow, green or blue.
 2. Face the fan as directly as you can. A slant up to about 45° works.
 3. Let the fan fill about half of the picture, with some still background around it.
 4. Use daylight or a bright lamp. More light means a shorter exposure and sharper blades.
-5. Wait until the speed is steady, then record 5 to 10 seconds.
+5. Wait until the speed is steady, then record 5 to 10 seconds. If the fan is still speeding up, keep recording for
+   10 seconds after it settles, and the app will use that part.
 6. Upload the original file. Chat apps change the frame rate and compress the picture.
 
 For a ceiling fan, keep the cap in the middle in view and sharp. Its small movement can settle the speed.

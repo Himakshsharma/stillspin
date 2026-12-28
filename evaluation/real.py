@@ -9,10 +9,9 @@ import csv
 from pathlib import Path
 
 from evaluation.scoring import COMBINED, METHOD_NAMES, answers, as_markdown, score
-from stillspin.inspection import SpeedSetup, inspect_speed
+from stillspin.inspection import SpeedSetup, inspect_speed, look_for_fan
 from stillspin.problems import ClipProblem
-from stillspin.region import suggest_disc
-from stillspin.video import early_images, probe
+from stillspin.video import probe
 
 FOLDER = Path(__file__).parent
 SPLITS = ("tune", "test")
@@ -23,7 +22,7 @@ def measure_row(row: dict[str, str]) -> dict[str, object]:
     found: dict[str, float | None] = dict.fromkeys((*METHOD_NAMES, COMBINED))
     try:
         info = probe(path)
-        disc = suggest_disc(early_images(path, info))
+        _, disc = look_for_fan(path, info)
         if disc is None:
             verdict, reasons = "not_sure", "fan_not_found"
         else:

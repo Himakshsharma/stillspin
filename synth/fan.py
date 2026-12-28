@@ -35,6 +35,9 @@ class FanScene:
     start_deg: float = 0.0
     rpm_change: float = 0.0
     """Change of speed from the first frame to the last."""
+    switched_on_s: float | None = None
+    """The fan stands still until this moment and then takes `run_up_s` to reach its speed."""
+    run_up_s: float = 3.0
     exposure_s: float = 1 / 500
     readout_s: float = 0.0
     """Time a rolling shutter takes from the top row to the bottom row."""
@@ -56,6 +59,8 @@ class FanScene:
     cap_wobble_px: float | None = None
     """Draws a cap with a bright ring on the hub, moving this far once per turn."""
     plain_background: bool = False
+    side_light: bool = False
+    """A lamp on one side: blades look white above the hub and dark below it."""
     dark_boards: bool = False
     """Two boards behind the fan that hide the blades, as on a decorated ceiling."""
     dropped_frames: tuple[int, ...] = ()
@@ -79,6 +84,12 @@ class FanScene:
 
 
 def turned_deg(scene: FanScene, time_s: float) -> float:
+    if scene.switched_on_s is not None:
+        since_s = max(0.0, time_s - scene.switched_on_s)
+        speeding_s = min(since_s, scene.run_up_s)
+        # While the speed climbs evenly, the fan turns half as far as at full speed.
+        turned = speeding_s**2 / (2 * scene.run_up_s) + since_s - speeding_s
+        return scene.rpm * 6 * turned * (1 if scene.clockwise else -1)
     steady = scene.rpm * 6 * time_s
     speeding_up = scene.rpm_change * 6 * time_s**2 / (2 * scene.duration_s)
     return (steady + speeding_up) * (1 if scene.clockwise else -1)
@@ -107,6 +118,10 @@ def render(scene: FanScene) -> Iterator[Frame]:
     blades = _profile(scene, _blade_shape(scene.blades))
     marker = _profile(scene, _marker_shape(scene.blades))
 
+    blade_bgr = np.full((*rows.shape, 3), (58, 54, 50), np.float32)
+    if scene.side_light:
+        blade_bgr = (200 - 45 * v / disc.radius)[..., None].astype(np.float32)
+
     frame_count = round(scene.duration_s * scene.capture_fps)
     for index in range(frame_count):
         time_s = index / scene.capture_fps
@@ -117,7 +132,7 @@ def render(scene: FanScene) -> Iterator[Frame]:
         turned = turned_deg(scene, time_s) + scene.start_deg + rate_deg_s * row_delay_s
         steps = ((theta_deg - turned) * (PROFILE_STEPS / 360)).astype(np.int64) % PROFILE_STEPS
         cover = (blades[steps] * on_blades)[..., None]
-        picture = picture * (1 - cover) + np.array([58, 54, 50], np.float32) * cover
+        picture = picture * (1 - cover) + blade_bgr * cover
         if scene.marker_bgr is not None:
             tape = (marker[steps] * on_marker)[..., None]
             picture = picture * (1 - tape) + np.array(scene.marker_bgr, np.float32) * tape

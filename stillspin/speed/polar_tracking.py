@@ -36,6 +36,8 @@ MOST_BLADES = 12
 COUNTED_FRAMES = 240
 # This share of the rings must count the same number of blades.
 SURE_OF_COUNT = 0.7
+# Enough to suggest a number, but not to overrule the user.
+LIKELY_COUNT = 0.5
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,9 @@ def measure(signals: FanSignals, blades: int) -> SpeedReading:
 def follow(signals: FanSignals, blades: int) -> Turning | None:
     repeats = signals.repeats_per_turn(blades)
     waves = np.arange(repeats, FINEST_DETAIL + 1, repeats)[:MOST_HARMONICS]
+    rates = waves
+    if not signals.marker_mode and _lit_from_one_side(signals, blades):
+        waves, rates = np.concatenate([waves - 1, waves, waves + 1]), np.tile(waves, 3)
     parts = angular_parts(signals, waves)
     change = np.sum(parts[1:] * np.conj(parts[:-1]), axis=1)
     strength = float(np.mean(np.sum(np.abs(parts) ** 2, axis=(1, 2))))
@@ -78,17 +83,17 @@ def follow(signals: FanSignals, blades: int) -> Turning | None:
     trust = trust * np.sqrt(np.abs(average) / np.abs(average).max())
     # Seen at a slant, the blades look unevenly spaced, and the main wave leaks into the
     # finer ones. A leak turns at the wrong rate, so a wave must keep step to be heard.
-    in_step = np.angle(average[0]) * waves / waves[0]
+    in_step = np.angle(average[rates == repeats].sum()) * rates / repeats
     trust = trust * np.cos(np.angle(average) - in_step).clip(0) ** STRICT_STEP
 
     half_pitch_deg = 180 / repeats
     shifts_deg = np.linspace(-half_pitch_deg, half_pitch_deg, SHIFT_STEPS, endpoint=False)
-    usual_shift_deg = shifts_deg[int(np.argmax(_likeness(average[None], waves, shifts_deg, trust)))]
+    usual_shift_deg = shifts_deg[int(np.argmax(_likeness(average[None], rates, shifts_deg, trust)))]
     expected_deg = usual_shift_deg * gaps_s / usual_gap_s
 
     # Turn each pair back by the expected shift, then measure what is left over.
-    leftover = change * np.exp(1j * np.radians(np.outer(expected_deg, waves)))
-    scores = _likeness(leftover, waves, shifts_deg, trust)
+    leftover = change * np.exp(1j * np.radians(np.outer(expected_deg, rates)))
+    scores = _likeness(leftover, rates, shifts_deg, trust)
     best = np.argmax(scores, axis=1)
     found_deg = (
         expected_deg + shifts_deg[best] + _between(scores, best) * (shifts_deg[1] - shifts_deg[0])
@@ -97,6 +102,19 @@ def follow(signals: FanSignals, blades: int) -> Turning | None:
     # Height at the expected shift: jumping to a random blade does not count as likeness.
     steady = scores[:, SHIFT_STEPS // 2 - 20 : SHIFT_STEPS // 2 + 21].max(axis=1)
     return Turning(signals.frame_times_s, angle_deg, float(np.median(steady)))
+
+
+def _lit_from_one_side(signals: FanSignals, blades: int) -> bool:
+    """True if the blades show in the waves beside their own more than in their own.
+
+    A lamp on one side makes a blade lighter than the ceiling above the hub and
+    darker below it. That moves the pattern into the two neighbouring waves, which
+    still turn at the blade's rate. With a wrong blade count the neighbours would
+    fit any count, so they are used only if the picture shows the same count.
+    """
+    around = np.arange(blades - 1, blades + 2)
+    below, own, above = np.sum(np.abs(angular_parts(signals, around)) ** 2, axis=(0, 1))
+    return bool(below + above > 2 * own) and count_blades(signals, LIKELY_COUNT) == blades
 
 
 def angular_parts(signals: FanSignals, waves: NDArray[np.int64]) -> NDArray[np.complex128]:
@@ -115,7 +133,7 @@ def angular_parts(signals: FanSignals, waves: NDArray[np.int64]) -> NDArray[np.c
     return parts
 
 
-def count_blades(signals: FanSignals) -> int | None:
+def count_blades(signals: FanSignals, sure_share: float = SURE_OF_COUNT) -> int | None:
     """Count the blades that a walk around the circle meets at one moment.
 
     Every place sees the same rhythm, only later or earlier. Once around the
@@ -132,15 +150,15 @@ def count_blades(signals: FanSignals) -> int | None:
     turns = np.angle(np.roll(main, -1, axis=1) * np.conj(main)).sum(axis=1) / (2 * np.pi)
     counts, votes = np.unique(np.abs(np.round(turns)).astype(int), return_counts=True)
     winner = int(np.argmax(votes))
-    if votes[winner] < SURE_OF_COUNT * len(turns) or not 2 <= counts[winner] <= MOST_BLADES:
+    if votes[winner] < sure_share * len(turns) or not 2 <= counts[winner] <= MOST_BLADES:
         return None
     return int(counts[winner])
 
 
 def blades_in_view(source: ClipSource, disc: Disc) -> int | None:
-    """Count the blades from the start of a clip, to fill in the form for the user."""
+    """Count the blades, to fill in the form. The user sees the number and can change it."""
     frames = islice(iter_frames(source), COUNTED_FRAMES)
-    return count_blades(collect(steady_frames(frames, disc), disc))
+    return count_blades(collect(steady_frames(frames, disc), disc), LIKELY_COUNT)
 
 
 def _likeness(

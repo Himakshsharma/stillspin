@@ -57,7 +57,7 @@ def below(say: Wording, visit: Visit) -> None:
         return
     rpm = clip_steps.settled_rpm(inspection)
     if visit.vibration is None:
-        _place_and_measure(say, visit, clip, setup, rpm)
+        _place_and_measure(say, visit, clip, setup, rpm, inspection.result.steady_part_s)
         return
     detail_tab, keep_tab, place_tab = st.tabs(
         [say("tab_detail"), say("tab_keep"), say("tab_boxes")]
@@ -68,7 +68,7 @@ def below(say: Wording, visit: Visit) -> None:
         keep_reading(say, visit, clip, setup, inspection.result, rpm)
     with place_tab:
         st.write(say("body_help"))
-        _place_and_measure(say, visit, clip, setup, rpm)
+        _place_and_measure(say, visit, clip, setup, rpm, inspection.result.steady_part_s)
 
 
 def _answer(say: Wording, visit: Visit, clip: LoadedClip, reading: VibrationReading) -> None:
@@ -76,7 +76,7 @@ def _answer(say: Wording, visit: Visit, clip: LoadedClip, reading: VibrationRead
     mm_per_px = visit.vibration_mm_per_px
     if turning and turning.measurable:
         size_px, line = turning.amplitude_px, say("body_found", freq_hz=turning.freq_hz)
-    elif reading.anything_measurable:
+    elif reading.anything_measurable and reading.has_background:
         freq_hz, size_px = reading.strongest
         line = say("body_found_other", freq_hz=freq_hz)
     else:
@@ -86,17 +86,29 @@ def _answer(say: Wording, visit: Visit, clip: LoadedClip, reading: VibrationRead
     words_side, picture_side = st.columns([4, 7], gap="large")
     with words_side:
         st.html(parts.movement_answer(say, size_px, mm_per_px, line, say("shaking_not_verdict")))
+        if not reading.has_background:
+            st.html(parts.small_print(say("no_background_note")))
     with picture_side:
         if visit.vibration_body is not None:
             widgets.magnifier(say, clip, visit.vibration_body, reading)
 
 
 def _place_and_measure(
-    say: Wording, visit: Visit, clip: LoadedClip, setup: SpeedSetup, rpm: float | None
+    say: Wording,
+    visit: Visit,
+    clip: LoadedClip,
+    setup: SpeedSetup,
+    rpm: float | None,
+    part_s: tuple[float, float] | None,
 ) -> None:
     picture_side, words_side = st.columns([3, 2], gap="large")
     start = start_shapes(clip, setup)
     with words_side:
+        plain = clip.places is not None and clip.places.still is None
+        if plain:
+            st.write(say("plain_ceiling_help"))
+        if st.checkbox(say("no_background"), value=plain):
+            del start["still"]
         pressed = st.button(say("measure_body"), type="primary", width="stretch")
         length_mm = 0.0
         if st.checkbox(say("scale_use")):
@@ -109,7 +121,7 @@ def _place_and_measure(
         shapes = widgets.placer(say, clip.picture, start, key=f"boxes-{clip.key}", fixed_disc=True)
     if pressed:
         with words_side:
-            done = _measure(say, visit, clip, setup, shapes, length_mm, rpm)
+            done = _measure(say, visit, clip, setup, shapes, length_mm, rpm, part_s)
         if done:
             st.rerun()
 
@@ -122,15 +134,17 @@ def _measure(
     shapes: widgets.Shapes,
     length_mm: float,
     rpm: float | None,
+    part_s: tuple[float, float] | None = None,
 ) -> bool:
     height, width = clip.picture.shape[:2]
-    body, still = widgets.area_from(shapes["body"]), widgets.area_from(shapes["still"])
+    body = widgets.area_from(shapes["body"])
+    still = widgets.area_from(shapes["still"]) if "still" in shapes else None
     try:
         for name, area in (("body", body), ("still", still)):
-            if not area.fits(width, height):
+            if area is not None and not area.fits(width, height):
                 raise ClipProblem(f"{name}_near_edge")
         with st.spinner(say("reading_clip")):
-            reading = inspect_vibration(clip.source, clip.info, setup, body, still, rpm)
+            reading = inspect_vibration(clip.source, clip.info, setup, body, still, rpm, part_s)
     except ClipProblem as problem:
         st.html(parts.remark(say.reason(problem.reason)))
         return False
@@ -167,17 +181,19 @@ def _details(say: Wording, reading: VibrationReading, mm_per_px: float | None) -
         ),
         width="stretch",
     )
-    st.html(parts.small_print(say("camera_note", moved_px=reading.camera_range_px)))
+    if reading.has_background:
+        st.html(parts.small_print(say("camera_note", moved_px=reading.camera_range_px)))
     st.html(parts.small_print(say("body_compression")))
 
 
 def start_shapes(clip: LoadedClip, setup: SpeedSetup) -> widgets.Shapes:
     sample = clip.sample
     if clip.places is not None:
+        still = clip.places.still
         return {
             "disc": widgets.disc_shape(setup.disc),
             "body": widgets.area_shape(clip.places.hub),
-            "still": widgets.area_shape(clip.places.still),
+            "still": widgets.area_shape(still) if still else _box(STILL_START, clip),
         }
     return {
         "disc": widgets.disc_shape(setup.disc),

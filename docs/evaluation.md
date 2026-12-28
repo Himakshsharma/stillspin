@@ -10,6 +10,23 @@ One real clip has been tried: a 3-blade ceiling fan, held in the hand, 1080p at 
 methods agree on 208.5 RPM, which on this camera is the same picture as 391.5. The hub moves 6.5 times a second, which is once per
 turn at 391.5, and nothing moves at 3.5, so the app answers 391 RPM. The clip shows a private room and is not in the repository.
 
+### Videos found online
+
+Four real clips from public repositories, listed with their sources in `evaluation/web_clips.csv`. They carry no licence, so they are
+not copied here. `python -m evaluation.web FOLDER` measures them and writes `web_clips.csv`. Nobody measured these fans, so this
+shows whether the readings are consistent and not whether they are accurate. The one-spot check reads the rhythm of a small
+spot in the full-size frames, without finding the fan.
+
+| Clip | App | One spot | Hub |
+|---|---|---|---|
+| White, 3 blades, speeding up | 304.0 RPM from 17.5 to 23.3 s | 303.9 RPM | moves 0.29 px at 303.4 RPM |
+| Fan motor with 2 arms | 85.3 RPM from 2.5 to 4.5 s | 84.8 RPM | none in view |
+| Dark, 3 blades, switched on while filming | "Speed changing", 55 to 138 RPM | none | too plain |
+| Grey, 3 blades, 2.7 s and heavily compressed | "Not sure" | none | too plain |
+
+Before these clips the app answered none of the first three. It missed a fan that starts late, took the shadow of the white
+fan for part of it, and gave up when the speed changed. The app did not count the 2 arms by itself, so the count was entered.
+
 What is ready:
 
 - [recording-guide.md](recording-guide.md) says what to record.
@@ -36,26 +53,26 @@ Below the limit of the clip (52 clips)
 
 | Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
 |---|---|---|---|---|---|---|---|
-| brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.00% |
+| brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.01% |
 | autocorrelation | 52 | 52 | 0 | 0 | 0.01% | 0.00% | 0.16% |
 | polar tracking | 52 | 52 | 0 | 0 | 0.03% | 0.01% | 0.23% |
-| optical flow | 52 | 52 | 0 | 46 | 15.39% | 7.41% | 93.60% |
-| combined | 52 | 48 | 4 | 0 | 0.00% | 0.00% | 0.10% |
+| optical flow | 52 | 52 | 0 | 46 | 15.30% | 7.16% | 93.30% |
+| combined | 52 | 48 | 4 | 0 | 0.01% | 0.00% | 0.11% |
 
 Above the limit (68 clips)
 
 | Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
 |---|---|---|---|---|---|---|---|
-| brightness fft | 68 | 45 | 23 | 44 | 70.05% | 78.86% | 98.97% |
+| brightness fft | 68 | 45 | 23 | 44 | 70.05% | 78.86% | 98.95% |
 | autocorrelation | 68 | 45 | 23 | 44 | 70.06% | 78.86% | 99.40% |
-| polar tracking | 68 | 43 | 25 | 42 | 69.21% | 77.66% | 98.35% |
-| optical flow | 68 | 41 | 27 | 41 | 75.00% | 83.78% | 98.57% |
+| polar tracking | 68 | 43 | 25 | 42 | 68.82% | 77.66% | 98.34% |
+| optical flow | 68 | 41 | 27 | 41 | 74.93% | 83.78% | 98.57% |
 | combined | 68 | 0 | 68 | 0 | none | none | none |
 
 | True speed | Clips | One speed | Several listed | True speed on the list | Not sure |
 |---|---|---|---|---|---|
 | below the limit of the clip | 52 | 48 | 3 | 3 | 1 |
-| above the limit | 68 | 0 | 34 | 34 | 34 |
+| above the limit | 68 | 0 | 36 | 36 | 32 |
 
 Reading the tables:
 
@@ -83,12 +100,12 @@ Rows are in `generated_hand_held.csv`.
 
 | Result | Clips |
 |---|---|
-| One speed, and right | 25 |
+| One speed, and right | 24 |
 | One speed, and wrong | 0 |
-| Two speeds listed, the true one among them | 4 |
+| Two speeds listed, the true one among them | 5 |
 | Not sure, too near the limit of 300 RPM | 11 |
 
-In 18 of the 25 the blades fitted two speeds and the hub settled it. In two of the four that stayed open the hub hardly
+In 17 of the 24 the blades fitted two speeds and the hub settled it. In three of the five that stayed open the hub hardly
 moves. In the other two it does, but one speed is almost twice the other, or its movement is not clear enough.
 
 ## Generated clips: vibration

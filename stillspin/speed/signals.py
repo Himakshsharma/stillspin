@@ -85,6 +85,8 @@ def collect(frames: Iterable[Frame], disc: Disc, marker_colour: str | None = Non
         times_s.append(frame.time_s)
         strips.append(strip.astype(np.uint8))
         room_light.append(_mean_level(grey, lamp_area))
+    # A black picture has no light to divide by.
+    room_light = [max(level, 1.0) for level in room_light]
     if len(times_s) < MIN_FRAMES:
         raise ClipProblem("clip_too_short", frames=len(times_s), least=MIN_FRAMES)
     return FanSignals(

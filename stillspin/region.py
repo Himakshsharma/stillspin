@@ -2,10 +2,12 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import product
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+from scipy.optimize import minimize
 
 from stillspin.video import Image
 
@@ -21,6 +23,14 @@ MOVEMENT_SHARE = 0.35
 SMALLEST_FAN_SHARE = 0.01
 # Brightness changes below this many grey levels are camera noise, not blades.
 LEAST_MOVEMENT_LEVELS = 4.0
+# Movement is compared this far on each side of the blade tips, as shares of the radius.
+# The wide steps lead the search to the rim and the narrow one centres it.
+RIM_STEPS = (0.03, 0.06, 0.12)
+RIM_POINTS = 72
+# A fan partly outside the picture can still be placed if this share of its edge is in view.
+LEAST_RIM_IN_VIEW = 0.6
+# The rim is looked for this close to the first guess, as a share of the radius.
+FARTHEST_MOVE = 0.4
 # An ellipse rounder than this is within the error of the fit, so call it a circle.
 ROUND_ENOUGH = 0.93
 
@@ -126,10 +136,84 @@ def suggest_disc(images: Sequence[Image]) -> Disc | None:
     (cx, cy), (axis_a, axis_b), angle_deg = cv2.fitEllipse(hull)
     long_axis, short_axis = max(axis_a, axis_b), min(axis_a, axis_b)
     tilt_deg = angle_deg if axis_a >= axis_b else angle_deg + 90
-    squash = short_axis / long_axis
-    if squash > ROUND_ENOUGH:
-        return Disc(cx, cy, (long_axis + short_axis) / 4)
-    return Disc(cx, cy, long_axis / 2, squash, tilt_deg % 180)
+    return _move_to_the_rim(
+        movement, Disc(cx, cy, long_axis / 2, short_axis / long_axis, tilt_deg % 180)
+    )
+
+
+def _move_to_the_rim(movement: NDArray[np.float32], rough: Disc) -> Disc:
+    """Put the edge of the disc where the movement stops.
+
+    The shadow of a fan turns with it, on the ceiling beside it, and makes the
+    moving patch too wide. The shadow is soft. The blade tips end sharply.
+    """
+    tilt = np.radians(rough.tilt_deg)
+    lean = 1 - rough.squash
+    start = np.array([0, 0, 1, lean * np.cos(2 * tilt), lean * np.sin(2 * tilt)])
+
+    # Lean is kept as two numbers because the tilt of a circle has no meaning.
+    def disc_at(place: NDArray[np.float64]) -> Disc:
+        right, down, size, lean_a, lean_b = place
+        return Disc(
+            rough.cx + right * rough.radius,
+            rough.cy + down * rough.radius,
+            size * rough.radius,
+            1 - float(np.hypot(lean_a, lean_b)),
+            float(np.degrees(np.arctan2(lean_b, lean_a)) / 2 % 180),
+        )
+
+    def misfit(place: NDArray[np.float64]) -> float:
+        right, down, size, lean_a, lean_b = place
+        too_far = np.hypot(right, down) > FARTHEST_MOVE or not 0.5 < size < 1.15
+        if too_far or np.hypot(lean_a, lean_b) > 0.8:
+            return 1.0
+        return -_rim_sharpness(movement, disc_at(place))
+
+    # From one start the search can stop at a ring inside the fan. A wide shadow also
+    # makes a round fan look slanted, so half of the starts are round.
+    steps = np.array([0.15, 0.15, 0.15, 0.1, 0.1])
+    tries = []
+    for size, slant in product((1.0, 0.8, 0.65), (1, 0)):
+        first = start * [1, 1, size, slant, slant]
+        corners = np.vstack([first, first + np.diag(steps)])
+        found = minimize(
+            misfit,
+            first,
+            method="Nelder-Mead",
+            options={"initial_simplex": corners, "maxiter": 250, "xatol": 2e-3, "fatol": 1e-3},
+        )
+        tries.append((float(found.fun), disc_at(found.x)))
+    disc = min(tries, key=lambda one: one[0])[1]
+    if disc.squash > ROUND_ENOUGH:
+        return Disc(disc.cx, disc.cy, disc.radius * (1 + disc.squash) / 2)
+    return disc
+
+
+def _rim_sharpness(movement: NDArray[np.float32], disc: Disc) -> float:
+    """How completely the movement stops at the edge of the disc: 1 is at once, 0 not at all."""
+    theta = np.arange(RIM_POINTS) * (2 * np.pi / RIM_POINTS)
+    around = disc.flatten() @ np.array([np.cos(theta), np.sin(theta)]) * disc.radius
+
+    def ring(reach: float) -> NDArray[np.float32]:
+        x = (disc.cx + reach * around[0]).astype(np.float32)
+        y = (disc.cy + reach * around[1]).astype(np.float32)
+        levels = cv2.remap(
+            movement, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(-1.0,)
+        )
+        return levels.ravel().astype(np.float32)
+
+    blades = ring(0.75)
+    scores = []
+    for step in RIM_STEPS:
+        tips, outside = ring(1 - step), ring(1 + step)
+        # Movement must still be full at the tips, or the rim settles in the blur beyond them.
+        drop = np.minimum(blades, tips) - outside
+        drop = drop / ((blades + outside).clip(0) + LEAST_MOVEMENT_LEVELS / 4)
+        in_view = (blades >= 0) & (tips >= 0) & (outside >= 0)
+        if in_view.mean() < LEAST_RIM_IN_VIEW:
+            return 0.0
+        scores.append(drop[in_view].mean())
+    return float(np.mean(scores))
 
 
 def polar_grid(

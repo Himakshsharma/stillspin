@@ -64,6 +64,8 @@ class VibrationReading:
     """Smallest movement that counts as real, at each frequency."""
     lines: list[MovementLine]
     camera_range_px: float
+    has_background: bool = True
+    """Without one, slow movement may be the hand. Only the lines can be trusted."""
 
     @property
     def strongest(self) -> tuple[float, float]:
@@ -127,18 +129,24 @@ class PatchTracker:
 
 
 def measure_vibration(
-    frames: Iterable[Frame], body: Area, still: Area, disc: Disc, rpm: float | None
+    frames: Iterable[Frame], body: Area, still: Area | None, disc: Disc, rpm: float | None
 ) -> VibrationReading:
     """Track the body and the background through full-size grey frames.
 
     The still area is tracked as two halves. Their average is the camera shake.
     Their difference should be zero, so what remains is the tracking error, and
     that sets the noise floor.
+
+    Most ceilings are too plain to follow. Then there is no still area, and the
+    movement of the hand stays in. A hand does not move exactly once per turn of the
+    fan, so a line at that frequency that stands clear of its neighbours still
+    belongs to the fan.
     """
     _check_areas(body, still, disc)
-    half = still.width / 2
-    left_half = Area(still.x, still.y, half, still.height)
-    right_half = Area(still.x + half, still.y, half, still.height)
+    areas = [("body", body)]
+    if still is not None:
+        half = still.width / 2
+        areas += [("still", replace(still, x=still.x + side * half, width=half)) for side in (0, 1)]
 
     times_s: list[float] = []
     shifts: list[NDArray[np.float64]] = []
@@ -147,17 +155,16 @@ def measure_vibration(
     for frame in frames:
         if not trackers:
             picture_width = frame.image.shape[1]
-            trackers = [
-                PatchTracker(frame.image, body, "body"),
-                PatchTracker(frame.image, left_half, "still"),
-                PatchTracker(frame.image, right_half, "still"),
-            ]
+            trackers = [PatchTracker(frame.image, area, name) for name, area in areas]
         times_s.append(frame.time_s)
         shifts.append(np.stack([tracker.locate(frame.image) for tracker in trackers]))
     if len(times_s) < MIN_FRAMES:
         raise ClipProblem("clip_too_short", frames=len(times_s), least=MIN_FRAMES)
 
     tracks = np.stack(shifts)
+    if still is None:
+        nothing = np.zeros_like(tracks)
+        tracks = np.concatenate([tracks, nothing, nothing], axis=1)
     camera = tracks[:, 1:].mean(axis=1)
     camera_range_px = float(np.ptp(camera, axis=0).max())
     if camera_range_px > MOST_CAMERA_MOVEMENT * picture_width:
@@ -177,7 +184,14 @@ def measure_vibration(
     freqs_hz, amplitude_px, floor_px = freqs_hz[kept], amplitude_px[kept], floor_px[kept]
     lines = [] if rpm is None else _lines(rpm / 60, freqs_hz, amplitude_px, floor_px, fps)
     return VibrationReading(
-        even_times_s, shift_px, freqs_hz, amplitude_px, floor_px, lines, camera_range_px
+        even_times_s,
+        shift_px,
+        freqs_hz,
+        amplitude_px,
+        floor_px,
+        lines,
+        camera_range_px,
+        has_background=still is not None,
     )
 
 
@@ -235,11 +249,18 @@ def _lines(
     return lines
 
 
-def _check_areas(body: Area, still: Area, disc: Disc) -> None:
-    if min(body.width, body.height, still.width / 2, still.height) < SMALLEST_AREA_PX:
+def _check_areas(body: Area, still: Area | None, disc: Disc) -> None:
+    sides = [body.width, body.height]
+    if still is not None:
+        sides += [still.width / 2, still.height]
+    if min(sides) < SMALLEST_AREA_PX:
         raise ClipProblem("area_too_small", least=SMALLEST_AREA_PX)
     on_hub = body.is_inside(replace(disc, radius=HUB_ZONE * disc.radius))
-    if (body.touches_disc(disc) and not on_hub) or still.touches_disc(disc):
+    if body.touches_disc(disc) and not on_hub:
+        raise ClipProblem("area_on_blades")
+    if still is None:
+        return
+    if still.touches_disc(disc):
         raise ClipProblem("area_on_blades")
     if body.overlaps(still):
         raise ClipProblem("areas_overlap")

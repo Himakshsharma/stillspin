@@ -73,6 +73,8 @@ def _unsettled(say: Wording, result: SpeedResult) -> str:
     speeds = [f"{speed.rpm:.0f}" for speed in result.possible]
     if len(speeds) == 2:
         return say("one_or_other", first=speeds[0], second=speeds[1])
+    if any(reason.key == "speed_moving" for reason in result.reasons):
+        return say("not_steady")
     if result.guess_rpm is not None:
         return say("guess", rpm=result.guess_rpm)
     return say("not_sure")

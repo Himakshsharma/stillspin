@@ -25,13 +25,13 @@ LEAST_LIKENESS = 0.7
 @dataclass(frozen=True)
 class Places:
     hub: Area
-    still: Area
+    still: Area | None
+    """None in front of a plain ceiling, which gives nothing to follow."""
 
 
 def find_places(images: Sequence[Image], disc: Disc) -> Places | None:
     hub = hub_area(images, disc)
-    still = still_area(images, disc) if hub else None
-    return Places(hub, still) if hub and still else None
+    return Places(hub, still_area(images, disc)) if hub else None
 
 
 def hub_area(images: Sequence[Image], disc: Disc) -> Area | None:

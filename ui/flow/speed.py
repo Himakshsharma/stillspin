@@ -47,6 +47,9 @@ def below(say: Wording, visit: Visit) -> None:
     rpm = _settled(say, visit, clip, inspection.result)[0]
     if st.button(say("next_shaking"), type="primary"):
         go_to("shaking")
+    if inspection.course:
+        st.subheader(say("course_chart"))
+        st.altair_chart(parts.chart(inspection.course, say("seconds"), "RPM"), width="stretch")
     method_tab, check_tab, keep_tab, settings_tab = st.tabs(
         [say("tab_method"), say("tab_check"), say("tab_keep"), say("tab_settings")]
     )
@@ -79,6 +82,9 @@ def _answer(
             facts = [say(sentence, passes_hz=rpm / 60 * repeats, blades=setup.blades)]
             if result.wobble_hz is not None:
                 facts.append(say("wobble_sentence", freq_hz=result.wobble_hz, rpm=rpm))
+            if result.steady_part_s is not None:
+                start_s, end_s = result.steady_part_s
+                facts.append(say("steady_part_sentence", start_s=start_s, end_s=end_s))
         elif result.verdict is Verdict.NOT_SURE and result.guess_rpm is not None:
             facts = [say("guess_sentence")]
         st.html(parts.answer(say, rpm, result, *facts))

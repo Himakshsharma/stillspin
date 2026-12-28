@@ -56,7 +56,7 @@ blades turn between frames. The app gives a speed only if
 
 - all three have an answer and agree within 2%,
 - the number of blades matches the picture,
-- the speed did not change during the clip,
+- the speed held steady, or there is a long enough part of the clip in which it did,
 - and no other possible speed would look the same to this camera.
 
 The last one matters most. At 30 fps, a 3-blade fan at 210, 390 or 810 RPM gives the same video. No method can tell,
@@ -72,38 +72,41 @@ Not measured yet. The goal is 50 videos of 6 machines, in different light and fr
 tachometer. The "How accurate" page counts them and works out the average error. See
 [docs/evaluation.md](docs/evaluation.md).
 
+Four real fan videos found online were read as a trial. Two gave a speed, which a second way of reading the same video matched
+within 1 RPM. One fan was still speeding up and one clip was too poor, and the app said so. This shows consistency, not accuracy.
+
 ### Generated clips
 
 Below the limit of the clip (52 clips)
 
 | Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
 |---|---|---|---|---|---|---|---|
-| brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.00% |
+| brightness fft | 52 | 52 | 0 | 0 | 0.00% | 0.00% | 0.01% |
 | autocorrelation | 52 | 52 | 0 | 0 | 0.01% | 0.00% | 0.16% |
 | polar tracking | 52 | 52 | 0 | 0 | 0.03% | 0.01% | 0.23% |
-| optical flow | 52 | 52 | 0 | 46 | 15.39% | 7.41% | 93.60% |
-| combined | 52 | 48 | 4 | 0 | 0.00% | 0.00% | 0.10% |
+| optical flow | 52 | 52 | 0 | 46 | 15.30% | 7.16% | 93.30% |
+| combined | 52 | 48 | 4 | 0 | 0.01% | 0.00% | 0.11% |
 
 Above the limit (68 clips)
 
 | Method | Clips | Answered | Not sure | Confidently wrong | Average error | Median error | Worst error |
 |---|---|---|---|---|---|---|---|
-| brightness fft | 68 | 45 | 23 | 44 | 70.05% | 78.86% | 98.97% |
+| brightness fft | 68 | 45 | 23 | 44 | 70.05% | 78.86% | 98.95% |
 | autocorrelation | 68 | 45 | 23 | 44 | 70.06% | 78.86% | 99.40% |
-| polar tracking | 68 | 43 | 25 | 42 | 69.21% | 77.66% | 98.35% |
-| optical flow | 68 | 41 | 27 | 41 | 75.00% | 83.78% | 98.57% |
+| polar tracking | 68 | 43 | 25 | 42 | 68.82% | 77.66% | 98.34% |
+| optical flow | 68 | 41 | 27 | 41 | 74.93% | 83.78% | 98.57% |
 | combined | 68 | 0 | 68 | 0 | none | none | none |
 
 | True speed | Clips | One speed | Several listed | True speed on the list | Not sure |
 |---|---|---|---|---|---|
 | below the limit of the clip | 52 | 48 | 3 | 3 | 1 |
-| above the limit | 68 | 0 | 34 | 34 | 34 |
+| above the limit | 68 | 0 | 36 | 36 | 32 |
 
 A stated speed more than 3% from the truth counts as confidently wrong. "Combined" is what the app shows: a speed only when
 three methods agree and nothing else fits. Above the limit every single method falls for aliasing, and the combined check
 does not, because it refuses to choose. Optical flow is measured for comparison and has no vote. The app was given the right blade count and a true top speed.
-On 40 more clips that imitate a phone held in the hand at 30 fps, it gave a speed for 25, all right, and listed two speeds or said
-"not sure" for the other 15.
+On 40 more clips that imitate a phone held in the hand at 30 fps, it gave a speed for 24, all right, and listed two speeds or said
+"not sure" for the other 16.
 
 Vibration results and the failures are in [docs/evaluation.md](docs/evaluation.md).
 

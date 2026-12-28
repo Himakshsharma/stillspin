@@ -143,7 +143,7 @@ def magnifier(say: Wording, clip: LoadedClip, body: Area, reading: VibrationRead
     top = max(0, int(body.y - 1.2 * body.height))
     right = min(width, int(body.x + 1.5 * body.width))
     bottom = min(height, int(body.y + 1.6 * body.height))
-    shown = reading.times_s <= MAGNIFIED_S
+    shown = reading.times_s - reading.times_s[0] <= MAGNIFIED_S
     shifts = reading.shift_px[shown] * clip.info.analysis_scale
     # Start with a movement of about a sixteenth of the picture, if there is any to show.
     enlarge = 20.0

@@ -17,7 +17,10 @@ playback rate / capture rate, so everything after this step is in real seconds.
 the first one. Without this, the edge of a dark board that slides a few pixels changes the brightness more than a blurred blade.
 
 `region.py` finds the fan. It takes 48 early frames and looks for the area where brightness changes most.
-The outline of that area is fitted with an ellipse, because a circle seen from the side is an ellipse.
+The outline of that area is fitted with an ellipse, because a circle seen from the side is an ellipse. The shadow of a fan
+turns with it on the ceiling and makes the area too wide, so the ellipse is then moved to where the movement stops most
+sharply, which is at the blade tips. If nothing moves at the start, the app looks again later in the clip, because people often
+film first and then switch the fan on.
 
 `speed/signals.py` unwraps the fan into a polar strip for each frame: one row per radius, one column per
 degree. Only the strips are kept. The largest allowed clip gives about 16 MB of them.
@@ -65,6 +68,10 @@ In the polar strip a turn is a sideways shift. For each pair of frames, phase co
    From the side the blades look unevenly spaced, and the main wave leaks into the finer ones. A wave that does not keep
    step with the main one is therefore ignored.
 4. Add up the shifts and fit a line through angle against time. The slope is the speed.
+
+**Light from one side.** A lamp beside the fan makes a blade lighter than the ceiling above the hub and darker below it. For 3
+blades that moves the pattern from wave 3 into waves 2 and 4, which still turn at the blade's rate. When those neighbours are
+stronger than the blade's own wave, and the picture shows the blade count that was entered, they are followed as well.
 
 Example: at 120 fps the fan turns 1800° / 120 = 15° between frames. 15° × 120 / 6 = 300 RPM.
 This method also gives the direction.
@@ -138,6 +145,11 @@ that it is a guess. A guess never goes on a job card or into the accuracy figure
 between the whole clip and its first, middle or last half. It does not cover a wrong frame rate, which would
 scale every method by the same factor.
 
+**When the speed changes.** If a check fails in a way that a change of speed can cause, the clip is read in pieces of 2 seconds.
+The chart shows each piece on which two methods agree. Then the app takes the longest part of the clip (60, 40 or 25% of it, late
+parts first) that passes every check in the table, and says which seconds it used. If no part passes, the page says how the speed
+moved and gives no single answer.
+
 ## Vibration
 
 1. Follow a patch on the machine body and a patch on the wall. A template search finds the nearest whole
@@ -146,6 +158,10 @@ scale every method by the same factor.
 3. The wall patch is tracked as two halves. Their average is the camera shake. Their *difference* should be
    zero, so what is left is tracking error. Four times its usual level is the noise floor.
 4. An FFT shows the movement at each frequency. The rotation frequency and its multiples are marked.
+
+**Plain ceilings.** Often there is nothing behind a ceiling fan to follow. Then only the hub is followed, and the movement of the
+hand stays in. The page reports movement at the rotation frequency and its multiples and nothing else. A hand moves over a broad
+range of frequencies, so it raises the noise floor there but does not make a sharp line exactly once per turn.
 
 Example: at 1440 RPM the rotation frequency is 24 Hz. Movement there usually comes from something
 turning with the shaft. The app does not say what.

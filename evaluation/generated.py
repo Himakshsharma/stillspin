@@ -21,11 +21,9 @@ from evaluation.scoring import (
     as_markdown,
     score,
 )
-from stillspin.inspection import SpeedSetup, inspect_speed, inspect_vibration
-from stillspin.region import suggest_disc
+from stillspin.inspection import SpeedSetup, inspect_speed, inspect_vibration, look_for_fan
 from stillspin.speed import Verdict
-from stillspin.steady import steady_images
-from stillspin.video import early_images, probe
+from stillspin.video import probe
 from synth.fan import FanScene, write_clip
 
 Rows = Sequence[Mapping[str, str]]
@@ -84,7 +82,7 @@ def measure_speeds(folder: Path) -> None:
     for index, case in enumerate(speed_cases(SPEED_CLIPS)):
         path = write_clip(case.scene, folder / "speed.mp4", crf=24)
         info = probe(path)
-        disc = suggest_disc(steady_images(early_images(path, info)))
+        _, disc = look_for_fan(path, info)
         found: dict[str, float | None] = dict.fromkeys((*METHOD_NAMES, COMBINED))
         verdict, reasons, possible = "not_sure", "fan_not_found", ""
         if disc is not None:
@@ -151,7 +149,7 @@ def measure_hand_held(folder: Path) -> None:
     for index, case in enumerate(hand_held_cases(HAND_HELD_CLIPS)):
         path = write_clip(case.scene, folder / "hand.mp4", crf=22)
         info = probe(path)
-        disc = suggest_disc(steady_images(early_images(path, info)))
+        _, disc = look_for_fan(path, info)
         verdict, reasons, possible, wobble = "not_sure", "fan_not_found", "", False
         rpm: float | None = None
         if disc is not None:
