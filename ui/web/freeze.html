@@ -1,25 +1,27 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: "Chakra Petch"; src: url("app/static/chakra-petch-500.woff2") format("woff2"); font-weight: 500; }
-  @font-face { font-family: "Chakra Petch"; src: url("app/static/chakra-petch-700.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "IBM Plex Sans"; src: url("app/static/ibm-plex-sans-400.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "IBM Plex Sans"; src: url("app/static/ibm-plex-sans-500.woff2") format("woff2"); font-weight: 500; }
+  @font-face { font-family: "IBM Plex Sans"; src: url("app/static/ibm-plex-sans-600.woff2") format("woff2"); font-weight: 600; }
   * { box-sizing: border-box; }
   /* The frame is as tall as the page. Windows display scaling can round it one pixel short. */
   html { overflow: hidden; }
-  body { margin: 0; padding-bottom: 4px; color: #fff; font: 500 1rem/1.45 "Chakra Petch", "Segoe UI", sans-serif; }
-  .camera { background: #102220; border-radius: 4px; overflow: hidden; }
+  body { margin: 0; padding-bottom: 4px; background: #000; color: #eceded; font: 400 1rem/1.45 "IBM Plex Sans", "Segoe UI", sans-serif; }
   canvas { display: block; width: 100%; height: auto; }
-  .strip { padding: .9rem 1.1rem 1rem; }
+  .strip { padding: 1rem 1.25rem .6rem; }
   .trial { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-  .trial output { font-size: 1.7rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
-  input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ffd33d; cursor: pointer; }
-  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .5rem; }
-  button { flex: 1 1 auto; min-height: 44px; padding: 0 .7rem; background: transparent; color: #fff; border: 2px solid #fff; border-radius: 4px; cursor: pointer; font: inherit; font-weight: 700; }
-  button[aria-pressed="true"] { background: #fff; color: #102220; }
-  button:focus-visible, input:focus-visible { outline: 3px solid #5cc8ff; outline-offset: 2px; }
+  .trial output { font-size: 1.4rem; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ff9333; cursor: pointer; }
+  #state { color: #b9bdc1; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
+  button { flex: 1 1 auto; min-height: 44px; padding: 0 .7rem; background: transparent; color: #eceded; border: 1px solid #84898e; border-radius: 3px; cursor: pointer; font: inherit; font-weight: 500; }
+  button:hover { border-color: #fff; }
+  button[aria-pressed="true"] { background: #eceded; border-color: #eceded; color: #16181a; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   p { margin: .7rem 0 0; }
 </style>
-<div class="camera">
+<div>
   <canvas id="view" role="img"></canvas>
   <div class="strip">
     <div class="trial"><label for="speed" id="trial-label"></label><output id="shown" for="speed"></output></div>
@@ -39,21 +41,20 @@ const slider = document.getElementById("speed");
 const pen = view.getContext("2d");
 const FRAMES_PER_SECOND = 15;
 const VIEW_WIDTH = 960;
-const VIEW_HEIGHT = 720;
-const DOT_COLOURS = ["#ff5a4f", "#ffd33d", "#5cc8ff", "#ffffff", "#7be495"];
-const DOT_PLACE = 0.74;
+const VIEW_HEIGHT = 960;
+const ORANGE = "#ff9333";
 
 let turnedBack = true;
 let direction = clip.clockwise ? 1 : -1;
 let measured = clip.rpm;
 let current = 0;
-let firstDot = null;
+let firstMark = null;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let playing = !reduced;
 
 const disc = { ...clip.disc, tilt: clip.disc.tilt_deg * Math.PI / 180 };
 // Show the fan with some wall around it, whatever the shape of the video.
-const wide = Math.min(clip.width, disc.radius * 3.2, clip.height * VIEW_WIDTH / VIEW_HEIGHT);
+const wide = Math.min(clip.width, disc.radius * 2.5, clip.height * VIEW_WIDTH / VIEW_HEIGHT);
 const high = wide * VIEW_HEIGHT / VIEW_WIDTH;
 const left = Math.min(clip.width - wide, Math.max(0, disc.cx - wide / 2));
 const top_ = Math.min(clip.height - high, Math.max(0, disc.cy - high / 2));
@@ -135,33 +136,31 @@ function findBlade() {
   return (Math.atan2(across, along) + (lean < 0 ? Math.PI : 0)) / clip.marks;
 }
 
-function drawFinder() {
-  const { cx, cy, radius, squash, tilt } = disc;
-  const halfWide = Math.min(1.08 * radius * Math.hypot(Math.cos(tilt), squash * Math.sin(tilt)), wide / 2 - 4 / zoom);
-  const halfHigh = Math.min(1.08 * radius * Math.hypot(Math.sin(tilt), squash * Math.cos(tilt)), high / 2 - 4 / zoom);
-  const arm = 0.25 * radius;
-  pen.lineWidth = 5 / zoom;
-  pen.strokeStyle = "#ffffff";
-  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    pen.beginPath();
-    pen.moveTo(cx + x * (halfWide - arm), cy + y * halfHigh);
-    pen.lineTo(cx + x * halfWide, cy + y * halfHigh);
-    pen.lineTo(cx + x * halfWide, cy + y * (halfHigh - arm));
-    pen.stroke();
+// The path of the blade tips, and the patch on the hub that settled the speed.
+function drawRim() {
+  pen.lineWidth = 3 / zoom;
+  pen.strokeStyle = ORANGE;
+  pen.beginPath();
+  pen.ellipse(disc.cx, disc.cy, disc.radius, disc.radius * disc.squash, disc.tilt, 0, 2 * Math.PI);
+  pen.stroke();
+  // Turned back, the hub goes round too and would leave its box.
+  if (clip.hub && !turnedBack) {
+    pen.strokeStyle = "#ffffff";
+    pen.strokeRect(...clip.hub);
   }
 }
 
-function drawDots(time_s) {
-  firstDot ??= findBlade();
+// One short bar across the rim for each blade.
+function drawMarks(time_s) {
+  firstMark ??= findBlade();
   const turned = turnAt(turnedBack ? -clip.times_s[0] : time_s - clip.times_s[0]);
+  pen.lineWidth = 9 / zoom;
+  pen.strokeStyle = ORANGE;
   for (let mark = 0; mark < clip.marks; mark += 1) {
-    const [x, y] = onPicture(firstDot + turned + mark * 2 * Math.PI / clip.marks, DOT_PLACE * disc.radius);
+    const angle = firstMark + turned + mark * 2 * Math.PI / clip.marks;
     pen.beginPath();
-    pen.arc(x, y, 13 / zoom, 0, 2 * Math.PI);
-    pen.fillStyle = DOT_COLOURS[mark % DOT_COLOURS.length];
-    pen.fill();
-    pen.lineWidth = 4 / zoom;
-    pen.strokeStyle = "#102220";
+    pen.moveTo(...onPicture(angle, 0.86 * disc.radius));
+    pen.lineTo(...onPicture(angle, disc.radius));
     pen.stroke();
   }
 }
@@ -180,8 +179,8 @@ function draw() {
     pen.drawImage(picture, 0, 0);
     pen.restore();
   }
-  drawDots(clip.times_s[current]);
-  drawFinder();
+  drawRim();
+  drawMarks(clip.times_s[current]);
 }
 
 function report() {

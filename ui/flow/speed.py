@@ -9,7 +9,7 @@ from evaluation.scoring import answers
 from stillspin.inspection import SpeedInspection, SpeedSetup
 from stillspin.speed import SpeedResult, Verdict
 from stillspin.speed.aliasing import PossibleSpeed, in_both, needed_fps
-from ui import parts, widgets
+from ui import bench, parts, widgets
 from ui.flow import clip as clip_steps
 from ui.flow.keep import keep_reading
 from ui.visit import KeptSpeeds, LoadedClip, Visit, go_to, load_samples
@@ -22,15 +22,28 @@ DIFFERENT_RATE_SHARE = 0.05
 def show(say: Wording, visit: Visit) -> None:
     clip = visit.clip
     if clip is None:
-        st.html(f'<h1 class="question">{say("home_speed")}</h1>')
-        st.html(f'<p class="lead">{say("speed_lead")}</p>')
+        [panel] = bench.panels([bench.RESULTS], [1])
+        with panel:
+            st.html(parts.headline(say("home_speed"), say("speed_lead")))
         return
     clip_steps.title_bar(say, visit, clip)
     if not clip_steps.first_check(say, visit, clip) or visit.setup is None:
         return
     inspection = clip_steps.read_speed(say, visit, visit.setup)
-    if inspection is not None:
-        _answer(say, visit, clip, visit.setup, inspection)
+    if inspection is None:
+        return
+    rpm, kept_remark = _settled(say, visit, clip, inspection.result)
+    picture, stripes, results = bench.panels(
+        [bench.PICTURE, bench.MIDDLE, bench.RESULTS], [11, 10, 11]
+    )
+    with picture:
+        _fan(say, clip, visit.setup, inspection, rpm)
+    with stripes:
+        st.html(f"<h2>{say('passes_heading')}</h2>")
+        st.html(parts.small_print(say("passes_line")))
+        st.html(parts.passes(say, inspection.passes))
+    with results:
+        _answer(say, visit, clip, visit.setup, inspection, rpm, kept_remark)
 
 
 def below(say: Wording, visit: Visit) -> None:
@@ -45,11 +58,6 @@ def below(say: Wording, visit: Visit) -> None:
     if inspection is None:
         return
     rpm = _settled(say, visit, clip, inspection.result)[0]
-    if st.button(say("next_shaking"), type="primary"):
-        go_to("shaking")
-    if inspection.course:
-        st.subheader(say("course_chart"))
-        st.altair_chart(parts.chart(inspection.course, say("seconds"), "RPM"), width="stretch")
     method_tab, check_tab, keep_tab, settings_tab = st.tabs(
         [say("tab_method"), say("tab_check"), say("tab_keep"), say("tab_settings")]
     )
@@ -60,48 +68,89 @@ def below(say: Wording, visit: Visit) -> None:
     with keep_tab:
         keep_reading(say, visit, clip, setup, inspection.result, rpm)
     with settings_tab:
-        changed, pressed = clip_steps.settings(say, clip, setup)
+        picture_side, details_side = st.columns(2, gap="large")
+        changed, pressed = clip_steps.settings(say, clip, picture_side, details_side, setup)
         if pressed and changed != setup:
             visit.setup = changed
             visit.forget_vibration()
             st.rerun()
 
 
+def _fan(
+    say: Wording,
+    clip: LoadedClip,
+    setup: SpeedSetup,
+    inspection: SpeedInspection,
+    rpm: float | None,
+) -> None:
+    page = widgets.freeze_page(say, setup, inspection, rpm)
+    if page is None:
+        st.image(clip.sharp_picture, channels="BGR", width="stretch")
+    else:
+        # A frame only ever grows. A new one starts at the height of its own content.
+        with st.container(key=f"freeze-{len(inspection.result.possible)}"):
+            st.iframe(page)
+        st.html(parts.small_print(say("freeze_help")))
+
+
 def _answer(
-    say: Wording, visit: Visit, clip: LoadedClip, setup: SpeedSetup, inspection: SpeedInspection
+    say: Wording,
+    visit: Visit,
+    clip: LoadedClip,
+    setup: SpeedSetup,
+    inspection: SpeedInspection,
+    rpm: float | None,
+    kept_remark: str,
 ) -> None:
     result = inspection.result
     marker_mode = setup.marker_colour is not None
     repeats = 1 if marker_mode else setup.blades
-    rpm, kept_remark = _settled(say, visit, clip, result)
-    answer_side, freeze_side = st.columns([4, 7], gap="large")
-    with answer_side:
-        facts = []
-        if rpm is not None:
-            sentence = "speed_sentence_mark" if marker_mode else "speed_sentence"
-            facts = [say(sentence, passes_hz=rpm / 60 * repeats, blades=setup.blades)]
-            if result.wobble_hz is not None:
-                facts.append(say("wobble_sentence", freq_hz=result.wobble_hz, rpm=rpm))
-            if result.steady_part_s is not None:
-                start_s, end_s = result.steady_part_s
-                facts.append(say("steady_part_sentence", start_s=start_s, end_s=end_s))
-        elif result.verdict is Verdict.NOT_SURE and result.guess_rpm is not None:
-            facts = [say("guess_sentence")]
-        st.html(parts.answer(say, rpm, result, *facts))
-        if kept_remark:
-            st.html(parts.remark(kept_remark))
-        elif result.verdict is Verdict.NOT_SURE:
-            sentences = list(dict.fromkeys(say.reason(reason) for reason in result.reasons))
-            st.html(parts.remark(*sentences))
-        elif rpm is None:
-            _several(say, visit, clip, setup, result, repeats)
-    with freeze_side:
-        page = widgets.freeze_page(say, setup, inspection, rpm)
-        if page is None:
-            st.image(clip.picture, channels="BGR", width="stretch")
-        else:
-            st.iframe(page)
-            st.write(say("freeze_help"))
+    facts = []
+    if rpm is not None:
+        sentence = "speed_sentence_mark" if marker_mode else "speed_sentence"
+        facts = [say(sentence, passes_hz=rpm / 60 * repeats, blades=setup.blades)]
+        if result.wobble_hz is not None:
+            facts.append(say("wobble_sentence", freq_hz=result.wobble_hz, rpm=rpm))
+        if result.steady_part_s is not None:
+            start_s, end_s = result.steady_part_s
+            facts.append(say("steady_part_sentence", start_s=start_s, end_s=end_s))
+    elif result.verdict is Verdict.NOT_SURE and result.guess_rpm is not None:
+        facts = [say("guess_sentence")]
+    st.html(parts.answer(say, rpm, result, *facts))
+    if kept_remark:
+        st.html(parts.remark(kept_remark))
+    elif result.verdict is Verdict.NOT_SURE:
+        sentences = list(dict.fromkeys(say.reason(reason) for reason in result.reasons))
+        st.html(parts.remark(*sentences))
+    elif rpm is None:
+        _several(say, visit, clip, setup, result, repeats)
+    if rpm is not None:
+        st.html(f"<h2>{say('methods_heading')}</h2>")
+        st.html(parts.real_speeds(say, result, repeats, rpm))
+    _proof_chart(say, inspection, rpm, repeats)
+    if st.button(say("next_shaking"), type="primary", width="stretch"):
+        go_to("shaking")
+
+
+def _proof_chart(
+    say: Wording, inspection: SpeedInspection, rpm: float | None, repeats: int
+) -> None:
+    """What shows best where the answer comes from."""
+    hub, wobble_hz = inspection.hub_movement, inspection.result.wobble_hz
+    if inspection.course:
+        heading, note = say("course_chart"), ""
+        chart = parts.chart(inspection.course, say("seconds"), "RPM", height=210)
+    elif hub is not None and wobble_hz is not None:
+        heading, note = say("hub_chart"), say("noise_line")
+        chart = parts.movement_chart(say, hub, [(wobble_hz, say("line_once"))], height=190)
+    else:
+        heading = say("trace_chart")
+        note = say("one_pass", ms=60_000 / rpm / repeats) if rpm else ""
+        chart = parts.chart(inspection.trace, say("seconds"), say("brightness"), height=170)
+    st.html(f"<h2>{heading}</h2>")
+    st.altair_chart(chart, width="stretch")
+    if note:
+        st.html(parts.small_print(note))
 
 
 def _settled(
@@ -156,7 +205,7 @@ def _several(
 
 
 def _ask_direction(say: Wording, visit: Visit, setup: SpeedSetup) -> None:
-    st.subheader(say("direction_question"))
+    st.html(f"<h2>{say('direction_question')}</h2>")
     st.write(say("direction_hint"))
     with st.container(horizontal=True):
         for name in ("direction_other", "direction_clockwise"):
@@ -179,13 +228,6 @@ def _methods(
         st.html(parts.small_print(say("uncertainty_sentence")))
     st.html(parts.small_print(say("fact_limit", limit_rpm=result.limit_rpm)))
     st.html(parts.small_print(say("freeze_limit")))
-    st.subheader(say("trace_chart"))
-    st.altair_chart(
-        parts.chart(inspection.trace, say("seconds"), say("brightness")), width="stretch"
-    )
-    if rpm is not None:
-        repeats = 1 if setup.marker_colour else setup.blades
-        st.write(say("one_pass", ms=60_000 / rpm / repeats))
 
 
 def _tachometer(

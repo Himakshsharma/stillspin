@@ -31,7 +31,7 @@ What is ready:
 
 - [recording-guide.md](recording-guide.md) says what to record.
 - `evaluation/clips.csv` is the empty sheet for the reference speeds.
-- The "How accurate" page of the app counts tests. Open a clip on the Speed page, go to "Check with a tachometer", and enter
+- The Accuracy page of the app counts tests. Open a clip on the Speed page, go to "Check with a tachometer", and enter
   the real speed, the light and the angle. The page then shows the average error, the number of clips and machines, and how
   each method did. Run the app on your own computer for this, because the hosted one forgets the tests when the page closes.
   Save the downloaded log as `evaluation/results/real_clips.csv` and commit it, and the live app shows the same figures.

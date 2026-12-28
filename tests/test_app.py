@@ -92,6 +92,9 @@ def test_video_from_the_camera_opens_like_an_upload(app, monkeypatch):
     text = page_text(app.run())
     assert app.session_state["page"] == "speed"
     assert "Filmed here" in text
+    measure = next(button for button in app.button if button.label == "Measure speed")
+    assert measure.disabled
+    assert "Choose the kind of machine first" in text
     app.selectbox[0].set_value("top_ceiling").run()
     assert '<span class="digits">215</span>' in page_text(click(app, "Measure speed"))
 
@@ -105,7 +108,7 @@ def test_shaking_page_shows_the_movement(app):
 
 def test_clip_stays_open_from_speed_to_shaking(app):
     open_sample(app, "speed", "table-fan-slow-motion.mp4")
-    click(app, "Now see how much it shakes")
+    click(app, "Measure shaking")
     assert app.session_state["page"] == "shaking"
     assert "Table fan" in page_text(app)
     assert "Measure movement" in [button.label for button in app.button]
@@ -205,7 +208,7 @@ def test_sample_speeds_are_in_the_list_of_top_speeds():
 @pytest.mark.parametrize(("width", "height"), [(480, 270), (270, 480), (360, 360)])
 def test_boxes_of_an_upload_start_where_they_can_be_measured(width, height):
     picture = np.zeros((height, width, 3), np.uint8)
-    clip = visit.LoadedClip("key", Path("x.mp4"), "x", None, picture, None)
+    clip = visit.LoadedClip("key", Path("x.mp4"), "x", None, picture, picture, None)
     disc = Disc(width / 2, height * 0.35, min(width, height) * 0.3)
     shapes = start_shapes(clip, SpeedSetup(240, 3, disc))
     body, still = area_from(shapes["body"]), area_from(shapes["still"])

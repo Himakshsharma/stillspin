@@ -143,6 +143,11 @@ def iter_grey_frames(source: ClipSource, time_scale: float = 1.0) -> Iterator[Fr
         yield Frame((decoded.time - first_time_s) * time_scale, _upright(image, decoded))
 
 
+def first_image(source: ClipSource, side_px: int) -> Image:
+    """The first frame, larger than the pictures used for measuring."""
+    return next(iter_frames(source, side_px=side_px)).image
+
+
 def early_images(
     source: ClipSource, info: ClipInfo, count: int = 48, start: float = 0.0
 ) -> list[Image]:

@@ -62,3 +62,17 @@ def _same(one: PossibleSpeed, other: PossibleSpeed) -> bool:
     if None not in (one.clockwise, other.clockwise) and one.clockwise != other.clockwise:
         return False
     return abs(one.rpm - other.rpm) <= SAME_SPEED_SHARE * one.rpm
+
+
+def as_the_real_speed(
+    seen_rpm: float, chosen_rpm: float, usual_seen_rpm: float, fps: float, repeats_per_turn: int
+) -> float:
+    """What one method read, moved to the speed that was chosen from the list.
+
+    A camera at 30 fps shows a 3-blade fan at 391 RPM as 209. If one method read
+    210 there, that stands for 390.
+    """
+    step_rpm = 60 * fps / repeats_per_turn
+    forwards = round((chosen_rpm - usual_seen_rpm) / step_rpm) * step_rpm + seen_rpm
+    backwards = round((chosen_rpm + usual_seen_rpm) / step_rpm) * step_rpm - seen_rpm
+    return min(forwards, backwards, key=lambda rpm: abs(rpm - chosen_rpm))

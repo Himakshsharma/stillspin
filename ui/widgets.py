@@ -107,7 +107,7 @@ def recorder(say: Wording) -> BytesIO | None:
 
 
 def placer(
-    say: Wording, picture: Image, start: Shapes, key: str, fixed_disc: bool = False
+    say: Wording, clip: LoadedClip, start: Shapes, key: str, fixed_disc: bool = False
 ) -> Shapes:
     """Show the first frame with shapes to drag. Returns where they are now."""
     placed: Mapping[str, Any] = st.session_state.get(key) or {}
@@ -117,9 +117,9 @@ def placer(
     _board(
         key=key,
         data={
-            "width": picture.shape[1],
-            "height": picture.shape[0],
-            "picture": _data_url(picture),
+            "width": clip.picture.shape[1],
+            "height": clip.picture.shape[0],
+            "picture": _data_url(clip.sharp_picture),
             "shapes": shapes,
             "fixedDisc": fixed_disc,
             "names": {
@@ -139,10 +139,14 @@ def placer(
 def magnifier(say: Wording, clip: LoadedClip, body: Area, reading: VibrationReading) -> None:
     """The measured movement played back on the picture, enlarged and slowed down."""
     height, width = clip.picture.shape[:2]
-    left = max(0, int(body.x - 0.5 * body.width))
-    top = max(0, int(body.y - 1.2 * body.height))
-    right = min(width, int(body.x + 1.5 * body.width))
-    bottom = min(height, int(body.y + 1.6 * body.height))
+    middle_x, middle_y = body.x + body.width / 2, body.y + body.height / 2
+    left, right = max(0, int(middle_x - body.width)), min(width, int(middle_x + body.width))
+    top, bottom = max(0, int(middle_y - body.width)), min(height, int(middle_y + body.width))
+    sharper = clip.sharp_picture.shape[1] / width
+    rows, columns = (
+        slice(round(start * sharper), round(end * sharper))
+        for start, end in ((top, bottom), (left, right))
+    )
     shown = reading.times_s - reading.times_s[0] <= MAGNIFIED_S
     shifts = reading.shift_px[shown] * clip.info.analysis_scale
     # Start with a movement of about a sixteenth of the picture, if there is any to show.
@@ -152,7 +156,7 @@ def magnifier(say: Wording, clip: LoadedClip, body: Area, reading: VibrationRead
     _magnifier(
         key=f"magnifier-{clip.key}",
         data={
-            "picture": _data_url(clip.picture[top:bottom, left:right]),
+            "picture": _data_url(clip.sharp_picture[rows, columns]),
             "width": right - left,
             "height": bottom - top,
             "box": [body.x - left, body.y - top, body.width, body.height],
@@ -218,6 +222,7 @@ def freeze_page(
         "marks": 1 if setup.marker_colour else setup.blades,
         "coloured": setup.marker_colour is not None,
         "disc": asdict(inspection.preview_disc),
+        "hub": _on_preview(inspection.hub, setup.disc, inspection.preview_disc),
         "times_s": [round(time_s, 6) for time_s in inspection.preview_times_s],
         "pictures": [base64.b64encode(jpeg).decode() for jpeg in inspection.preview_pictures],
         "others": [asdict(speed) for speed in result.possible],
@@ -238,6 +243,16 @@ def freeze_page(
     }
     # A "</script>" inside the data would end the block early.
     return _web("freeze.html").replace("__CLIP__", json.dumps(clip).replace("</", "<\\/"))
+
+
+def _on_preview(area: Area | None, disc: Disc, preview_disc: Disc) -> list[float] | None:
+    """The same patch in the smaller pictures of the freeze check."""
+    if area is None:
+        return None
+    scale = preview_disc.radius / disc.radius
+    left = preview_disc.cx + (area.x - disc.cx) * scale
+    top = preview_disc.cy + (area.y - disc.cy) * scale
+    return [round(number, 2) for number in (left, top, area.width * scale, area.height * scale)]
 
 
 def _nothing() -> None:

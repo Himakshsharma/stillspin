@@ -17,7 +17,7 @@ from evaluation.field_log import (
 from evaluation.generated import RESULTS, score_rows, split_by_limit
 from evaluation.scoring import COMBINED, Score
 from stillspin.problems import ClipProblem
-from ui import parts
+from ui import bench, parts
 from ui.visit import Visit, go_to
 from ui.wording import Wording
 
@@ -26,7 +26,7 @@ def show(say: Wording, visit: Visit) -> None:
     tests = visit.tests()
     combined = next(one for one in scores(tests) if one.method == COMBINED)
     machines = machine_count(tests)
-    words_side, count_side = st.columns([6, 5], gap="large", vertical_alignment="center")
+    count_side, words_side = bench.panels([bench.MIDDLE, bench.RESULTS], [5, 6])
     with words_side:
         if combined.average_error_percent is None:
             st.html(parts.headline(say("proof_none"), say("proof_none_line")))

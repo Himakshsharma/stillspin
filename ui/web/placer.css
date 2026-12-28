@@ -1,7 +1,7 @@
 .board { position: relative; touch-action: none; user-select: none; }
-svg { display: block; width: 100%; height: auto; border-radius: 4px; }
+svg { display: block; width: 100%; height: auto; margin: 0 auto; }
 .move { cursor: move; }
 .handle { cursor: grab; }
 g:focus { outline: none; }
-g:focus-visible .dot { stroke: #5cc8ff; stroke-width: 6; }
-text { font: 600 15px "Chakra Petch", sans-serif; fill: #102220; }
+g:focus-visible .dot { stroke: #000; stroke-width: 6; }
+text { font: 600 15px "IBM Plex Sans", sans-serif; fill: #0f1113; }

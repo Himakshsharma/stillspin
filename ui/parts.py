@@ -13,17 +13,19 @@ from numpy.typing import NDArray
 from evaluation.field_log import ANGLES, LIGHTS, FieldTest
 from evaluation.scoring import Score
 from stillspin.jobcard import JobCard
+from stillspin.passes import PassPicture
 from stillspin.speed import SpeedResult
-from stillspin.vibration import MovementLine
+from stillspin.speed.aliasing import as_the_real_speed
+from stillspin.vibration import MovementLine, VibrationReading
 from ui.wording import Wording
 
-WHITE = "#ffffff"
-NIGHT = "#102220"
-SOFT = "#b9d0cc"
-GRID = "#56807a"
-BLUE = "#5cc8ff"
-YELLOW = "#ffd33d"
-RED = "#ff5a4f"
+WHITE = "#eceded"
+PAGE = "#0f1113"
+SOFT = "#b9bdc1"
+GRID = "#3a3e42"
+GREY = "#8d9398"
+ORANGE = "#ff9333"
+DRIFT_BELOW_HZ = 2.0
 
 
 def stylesheet() -> str:
@@ -45,10 +47,17 @@ def small_print(sentence: str) -> str:
     return f'<p class="small-print">{escape(sentence)}</p>'
 
 
-def drawing(name: str) -> str:
-    svg = (Path(__file__).parent / "web" / f"{name}.svg").read_bytes()
-    # Streamlit removes inline SVG, but allows it as a picture.
-    return f'<img src="data:image/svg+xml;base64,{base64.b64encode(svg).decode()}" alt="">'
+def passes(say: Wording, picture: PassPicture) -> str:
+    source = base64.b64encode(picture.png).decode()
+    middle_s = (picture.start_s + picture.end_s) / 2
+    times = "".join(
+        f"<span>{time_s:.2f} s</span>" for time_s in (picture.start_s, middle_s, picture.end_s)
+    )
+    return (
+        f'<div class="passes"><div class="times">{times}</div>'
+        f'<img src="data:image/png;base64,{source}" alt="{escape(say("passes_picture"))}">'
+        '<div class="angles"><span>0°</span><span>180°</span><span>360°</span></div></div>'
+    )
 
 
 def headline(title: str, line: str) -> str:
@@ -91,6 +100,21 @@ def movement_answer(
         figure += f'<span class="unit">{say("each_way", unit=unit)}</span>'
     lines = "".join(f"<p>{escape(sentence)}</p>" for sentence in sentences)
     return f'<div class="answer">{figure}{lines}</div>'
+
+
+def real_speeds(say: Wording, result: SpeedResult, repeats: int, settled_rpm: float) -> str:
+    """Each method's answer after the choice between speeds that look the same."""
+    read = [reading.rpm for reading in result.readings if reading.rpm is not None]
+    usual = float(np.median(read))
+    rows = ""
+    for reading in result.readings:
+        if reading.rpm is not None:
+            rpm = as_the_real_speed(reading.rpm, settled_rpm, usual, result.fps, repeats)
+            rows += (
+                f"<tr><th scope='row'>{say(f'method_{reading.method}')}</th>"
+                f"<td class='figure'>{rpm:.1f}</td></tr>"
+            )
+    return f'<table class="ruled"><tbody>{rows}</tbody></table>'
 
 
 def methods_table(say: Wording, result: SpeedResult) -> str:
@@ -215,42 +239,60 @@ def chart(
     points: Sequence[tuple[float, float]],
     x_name: str,
     y_name: str,
-    marks: Sequence[tuple[float, float, str]] = (),
+    marks: Sequence[tuple[float, str]] = (),
     floor: Sequence[tuple[float, float]] = (),
-    floor_name: str = "",
+    height: int = 260,
 ) -> alt.LayerChart:
-    """A line that shows its value under the pointer. `marks` are labelled peaks."""
+    """A line that shows its value under the pointer. `marks` are labelled places on the x axis."""
     line_data = _rows(points)
     x_axis = alt.X("x:Q", title=x_name, scale=alt.Scale(nice=False), axis=alt.Axis(grid=False))
     y_axis = alt.Y("y:Q", title=y_name, scale=alt.Scale(zero=bool(floor)))
     nearest = alt.selection_point(nearest=True, on="pointermove", fields=["x"], empty=False)
     base = alt.Chart(line_data).encode(x=x_axis, y=y_axis)
-    touched = base.mark_point(size=110, filled=True, color=RED).encode(
+    touched = base.mark_point(size=90, filled=True, color=ORANGE).encode(
         opacity=alt.condition(nearest, alt.value(1), alt.value(0)),
         tooltip=[
             alt.Tooltip("x:Q", title=x_name, format=".3~r"),
             alt.Tooltip("y:Q", title=y_name, format=".3~r"),
         ],
     )
-    layers = [base.mark_line(color=BLUE, strokeWidth=2, strokeJoin="round")]
+    layers = [base.mark_line(color=WHITE, strokeWidth=1.75, strokeJoin="round")]
     if floor:
         floor_data = _rows(floor)
         dashes = alt.Chart(floor_data).mark_line(color=SOFT, strokeDash=[5, 4], strokeWidth=1.3)
-        end = alt.Chart(_rows(floor[-1:])).mark_text(align="right", dy=-9, color=SOFT, fontSize=14)
         layers += [dashes.encode(x="x:Q", y="y:Q")]
-        layers += [end.encode(x="x:Q", y="y:Q", text=alt.value(floor_name))]
     if marks:
-        peaks = alt.Chart(
-            alt.InlineData([{"x": x, "y": y, "name": name} for x, y, name in marks])
-        ).encode(x="x:Q", y="y:Q")
-        layers += [peaks.mark_point(size=70, filled=True, color=RED, opacity=1)]
-        layers += [
-            peaks.mark_text(align="left", dx=9, fontSize=15, fontWeight=600, color=WHITE).encode(
-                text="name:N"
-            )
-        ]
+        places = alt.Chart(alt.InlineData([{"x": x, "name": name} for x, name in marks]))
+        layers += [places.mark_rule(color=ORANGE, strokeWidth=1.5).encode(x="x:Q")]
+        names = places.mark_text(align="left", dx=6, fontSize=14, color=ORANGE)
+        layers += [names.encode(x="x:Q", y=alt.value(8), text="name:N")]
     layers += [touched.add_params(nearest)]
-    return _styled(alt.layer(*layers).properties(height=260))
+    return _styled(alt.layer(*layers).properties(height=height))
+
+
+def movement_chart(
+    say: Wording,
+    reading: VibrationReading,
+    marks: Sequence[tuple[float, str]],
+    mm_per_px: float | None = None,
+    height: int = 260,
+) -> alt.LayerChart:
+    """Movement at each frequency, with the noise as a dashed line."""
+    # The slow drift of a hand is far larger than any vibration and would flatten the rest.
+    lowest_hz = min([DRIFT_BELOW_HZ, *(0.6 * freq_hz for freq_hz, _ in marks)])
+    shown = reading.freqs_hz >= lowest_hz
+    freqs_hz = reading.freqs_hz[shown]
+    scale = mm_per_px or 1.0
+    size, floor = reading.amplitude_px[shown] * scale, reading.floor_px[shown] * scale
+    top = 1.4 * max(float(size.max()), float(np.median(floor)))
+    return chart(
+        thin_out(freqs_hz, size),
+        say("hertz"),
+        "mm" if mm_per_px else say("pixels"),
+        marks,
+        thin_out(freqs_hz, floor.clip(None, top)),
+        height,
+    )
 
 
 def before_after_chart(say: Wording, before: JobCard, after: JobCard) -> alt.LayerChart:
@@ -278,7 +320,7 @@ def before_after_chart(say: Wording, before: JobCard, after: JobCard) -> alt.Lay
         xOffset=alt.XOffset("when:N", sort=names),
         y=alt.Y("size:Q", title=say("pixels"), axis=alt.Axis(tickCount=4)),
     )
-    colours = alt.Scale(domain=names, range=[BLUE, YELLOW])
+    colours = alt.Scale(domain=names, range=[GREY, ORANGE])
     bars = base.mark_bar().encode(
         color=alt.Color("when:N", scale=colours, legend=alt.Legend(title=None, orient="top")),
         tooltip=[
@@ -312,7 +354,7 @@ def scores_chart(say: Wording, scores: Sequence[Score]) -> alt.LayerChart:
         y=alt.Y("method:N", title=None, sort=names, axis=alt.Axis(labelLimit=220)),
         order=alt.Order("place:Q"),
     )
-    colours = alt.Scale(domain=kinds, range=[BLUE, YELLOW, RED])
+    colours = alt.Scale(domain=kinds, range=[WHITE, GREY, ORANGE])
     bars = base.mark_bar(size=30).encode(
         x=alt.X("count:Q", title=say("score_clips"), axis=alt.Axis(tickMinStep=1, grid=False)),
         color=alt.Color(
@@ -324,7 +366,7 @@ def scores_chart(say: Wording, scores: Sequence[Score]) -> alt.LayerChart:
             alt.Tooltip("count:Q", title=say("score_clips")),
         ],
     )
-    labels = base.mark_text(fontSize=15, fontWeight=600, color=NIGHT).encode(
+    labels = base.mark_text(fontSize=15, fontWeight=600, color=PAGE).encode(
         x=alt.X("count:Q", stack="zero", bandPosition=0.5),
         text="label:N",
     )
@@ -333,7 +375,11 @@ def scores_chart(say: Wording, scores: Sequence[Score]) -> alt.LayerChart:
 
 
 def _styled(drawing: alt.LayerChart | alt.FacetChart) -> alt.LayerChart:
-    plain = drawing.configure_view(stroke=None).configure_legend(labelFontSize=14, labelColor=WHITE)
+    plain = (
+        drawing.configure(background="transparent")
+        .configure_view(stroke=None)
+        .configure_legend(labelFontSize=14, labelColor=WHITE)
+    )
     styled = plain.configure_axis(
         gridColor=GRID,
         domainColor=SOFT,

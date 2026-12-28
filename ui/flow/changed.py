@@ -5,7 +5,7 @@ import streamlit as st
 from stillspin.inspection import inspect_vibration
 from stillspin.jobcard import Comparison, JobCard, compare
 from stillspin.problems import ClipProblem
-from ui import parts, widgets
+from ui import bench, parts, widgets
 from ui.flow import clip as clip_steps
 from ui.flow.keep import make_card
 from ui.flow.shaking import start_shapes
@@ -20,21 +20,17 @@ SAME_MOVEMENT_SHARE = 0.15
 def show(say: Wording, visit: Visit) -> None:
     before, after = visit.before, visit.after
     if before is None or after is None:
-        st.html(f'<h1 class="question">{say("home_changed")}</h1>')
-        st.html(f'<p class="lead">{say("changed_lead")}</p>')
-        if before is None and after is None and st.button(say("changed_example"), type="primary"):
-            with st.spinner(say("reading_clip")):
-                first, second = [one for one in load_samples() if one.body is not None][:2]
-                visit.before = _sample_card(visit, first)
-                visit.after = _sample_card(visit, second)
-            st.rerun()
+        [panel] = bench.panels([bench.RESULTS], [1])
+        with panel:
+            st.html(parts.headline(say("home_changed"), say("changed_lead")))
+            _offer_example(say, visit)
         return
     try:
         comparison = compare(before, after)
     except ClipProblem as problem:
         st.html(parts.remark(say.reason(problem.reason)))
         return
-    words_side, chart_side = st.columns([5, 6], gap="large", vertical_alignment="center")
+    chart_side, words_side = bench.panels([bench.MIDDLE, bench.RESULTS], [6, 5])
     with words_side:
         st.html(parts.headline(_headline(say, comparison), _speed_line(say, before, after)))
         if comparison.warnings:
@@ -44,6 +40,16 @@ def show(say: Wording, visit: Visit) -> None:
     with chart_side:
         if any(line.measurable for line in (*before.lines, *after.lines)):
             st.altair_chart(parts.before_after_chart(say, before, after), width="stretch")
+
+
+def _offer_example(say: Wording, visit: Visit) -> None:
+    if visit.before or visit.after or not st.button(say("changed_example"), type="primary"):
+        return
+    with st.spinner(say("reading_clip")):
+        first, second = [one for one in load_samples() if one.body is not None][:2]
+        visit.before = _sample_card(visit, first)
+        visit.after = _sample_card(visit, second)
+    st.rerun()
 
 
 def below(say: Wording, visit: Visit) -> None:

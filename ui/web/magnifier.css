@@ -1,7 +1,8 @@
-.glass { color: #fff; }
-canvas { display: block; width: 100%; height: auto; border: 3px solid #fff; border-radius: 4px; background: #102220; box-sizing: border-box; }
-.row { display: flex; gap: 1rem; align-items: end; margin-top: .7rem; }
-label { flex: 1; font-weight: 600; }
-input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ffd33d; cursor: pointer; }
-button { min-height: 44px; padding: 0 1rem; font: inherit; font-weight: 600; color: #fff; background: #102220; border: 2px solid #fff; border-radius: 4px; cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 3px solid #5cc8ff; outline-offset: 2px; }
+.glass { color: #eceded; }
+canvas { display: block; width: 100%; height: auto; background: #000; }
+.row { display: flex; gap: 1rem; align-items: end; padding: .9rem 1.25rem 1.25rem; }
+label { flex: 1; }
+input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ff9333; cursor: pointer; }
+button { min-height: 44px; padding: 0 1rem; font: inherit; font-weight: 500; color: #eceded; background: transparent; border: 1px solid #84898e; border-radius: 3px; cursor: pointer; }
+button:hover { border-color: #fff; }
+button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

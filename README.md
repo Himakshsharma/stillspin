@@ -10,6 +10,8 @@ speed (middle) the blades stand still. At 3 RPM too much (right) they drift. The
 
 **Live app:** https://stillspin.streamlit.app
 
+![The Speed page: the fan, the stripes its blades leave over time, and the answer](docs/images/app.png)
+
 ## The problem
 
 A fan, motor or pump often vibrates more before it fails. Small workshops rarely own a tachometer or a vibration
@@ -24,10 +26,10 @@ record instead.
 
 ## Four pages
 
-- **Speed:** the RPM, and the freeze check to see it with your own eyes. A coloured dot rides on each blade.
+- **Speed:** the RPM, the stripes that the blades leave over time, and the freeze check to see the speed with your own eyes.
 - **Shaking:** how far the body moves, played back enlarged and slowed down.
-- **What changed:** a reading from before next to one from now, of the same machine.
-- **How accurate:** real tests against a tachometer, and a comparison of the methods.
+- **Changes:** a reading from before next to one from now, of the same machine.
+- **Accuracy:** real tests against a tachometer, and a comparison of the methods.
 
 ## Run it
 
@@ -69,7 +71,7 @@ Details with a worked example are in [how it works](docs/how-it-works.md).
 ### Real machines
 
 Not measured yet. The goal is 50 videos of 6 machines, in different light and from different angles, each checked against a
-tachometer. The "How accurate" page counts them and works out the average error. See
+tachometer. The Accuracy page counts them and works out the average error. See
 [docs/evaluation.md](docs/evaluation.md).
 
 Four real fan videos found online were read as a trial. Two gave a speed, which a second way of reading the same video matched
@@ -142,10 +144,11 @@ comparison with an earlier reading of the same machine, and published errors.
       speed/              three methods, optical flow to compare, aliasing, agreement
       vibration.py        tracking and noise floor
       freeze.py           turning frames back
+      passes.py           the blade circle unrolled over time
       inspection.py       the whole job for one clip
       jobcard.py          saved readings and comparison
       store.py            the machine log, plain SQL
-    ui/                 page parts, wording in two languages
+    ui/                 page parts, one dark style, wording in two languages
       flow/               one file for each page
       web/                camera demo, recorder, freeze check, magnifier, shapes to drag (plain JavaScript)
     synth/              generated clips with known answers (make_test_videos.py draws 12 to try by hand)
@@ -158,4 +161,4 @@ The live app runs there. To host your own copy, push the repository, choose `str
 Python 3.13. Nothing else is needed. The hosted app keeps the log only while the page is open, so visitors download
 their job card and their test log. Uploads stay in memory and are never written to disk.
 
-The typeface is Chakra Petch by Cadson Demak, under the SIL Open Font License (`static/ChakraPetch-LICENSE.txt`).
+The typeface is IBM Plex Sans, under the SIL Open Font License (`static/IBMPlexSans-LICENSE.txt`).

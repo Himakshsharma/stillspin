@@ -43,56 +43,46 @@ export default function ({ data, parentElement }) {
 
   function draw() {
     pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.clearRect(0, 0, 880, 660);
-    pen.translate(440, 330);
-    pen.beginPath();
-    pen.arc(0, 0, 262, 0, 2 * Math.PI);
-    pen.fillStyle = "#24433f";
-    pen.fill();
-    pen.lineWidth = 12;
-    pen.strokeStyle = "#102220";
-    pen.stroke();
+    pen.fillStyle = "#17191c";
+    pen.fillRect(0, 0, 880, 600);
+    pen.translate(440, 300);
+    pen.scale(0.93, 0.93);
     pen.save();
     pen.rotate(turns * 2 * Math.PI);
     for (let blade = 0; blade < BLADES; blade += 1) {
       pen.save();
       pen.rotate((blade * 2 * Math.PI) / BLADES);
       pen.beginPath();
-      pen.moveTo(34, -26);
-      pen.lineTo(212, -50);
-      pen.quadraticCurveTo(244, -44, 244, -6);
-      pen.lineTo(242, 26);
-      pen.quadraticCurveTo(236, 58, 210, 62);
-      pen.lineTo(34, 30);
+      pen.moveTo(40, -22);
+      pen.lineTo(238, -40);
+      pen.quadraticCurveTo(270, -36, 272, -4);
+      pen.lineTo(270, 22);
+      pen.quadraticCurveTo(264, 48, 236, 50);
+      pen.lineTo(40, 26);
       pen.closePath();
-      pen.fillStyle = "#ffffff";
+      pen.fillStyle = "#c4c8cb";
       pen.fill();
       if (taped && blade === 0) {
-        pen.fillStyle = "#ff5a4f";
-        pen.fillRect(166, -42, 36, 96);
+        pen.fillStyle = "#d8352a";
+        pen.fillRect(184, -35, 34, 82);
       }
       pen.restore();
     }
     pen.restore();
     pen.beginPath();
-    pen.arc(0, 0, 50, 0, 2 * Math.PI);
-    pen.fillStyle = "#ffd33d";
+    pen.arc(0, 0, 54, 0, 2 * Math.PI);
+    pen.fillStyle = "#6d7277";
     pen.fill();
-    drawFinder();
-  }
-
-  function drawFinder() {
-    const half = 306;
-    const arm = 76;
-    pen.lineWidth = 8;
-    pen.strokeStyle = "#ffffff";
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      pen.beginPath();
-      pen.moveTo(x * (half - arm), y * half);
-      pen.lineTo(x * half, y * half);
-      pen.lineTo(x * half, y * (half - arm));
-      pen.stroke();
-    }
+    pen.beginPath();
+    pen.arc(0, 0, 20, 0, 2 * Math.PI);
+    pen.fillStyle = "#2a2d31";
+    pen.fill();
+    // The circle that the app draws around a real fan.
+    pen.beginPath();
+    pen.arc(0, 0, 288, 0, 2 * Math.PI);
+    pen.lineWidth = 3;
+    pen.strokeStyle = "#ff9333";
+    pen.stroke();
   }
 
   function tick(now) {

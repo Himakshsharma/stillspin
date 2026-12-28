@@ -1,17 +1,16 @@
-.demo { color: #fff; }
+.demo { color: #eceded; }
 canvas { width: 100%; height: auto; display: block; }
-.panel { background: #102220; border-radius: 4px; padding: 1rem 1.2rem; }
-h2 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; margin: 0 0 .7rem; }
-.speed { display: block; font-weight: 600; }
-.speed input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ffd33d; cursor: pointer; }
+.panel { padding: 1.25rem; border-top: 1px solid #2a2d31; }
+h2 { font-size: 1.1rem; font-weight: 600; line-height: 1.3; margin: 0 0 .8rem; }
+.speed input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ff9333; cursor: pointer; }
 dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-dt { color: #b9d0cc; }
-dd { margin: 0; font-size: 1.9rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+dt { color: #b9bdc1; }
+dd { margin: 0; font-size: 1.7rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .verdict { min-height: 3em; margin: .6rem 0; line-height: 1.5; }
 .row { display: flex; gap: .6rem 1.2rem; flex-wrap: wrap; align-items: center; }
 .rates { display: flex; gap: .5rem; }
-button { min-height: 44px; padding: 0 .95rem; font: inherit; font-weight: 600; color: #fff; background: transparent; border: 2px solid #fff; border-radius: 4px; cursor: pointer; }
-button[aria-pressed="true"] { background: #fff; color: #102220; }
+button { min-height: 44px; padding: 0 .95rem; font: inherit; font-weight: 500; color: #eceded; background: transparent; border: 1px solid #84898e; border-radius: 3px; cursor: pointer; }
+button[aria-pressed="true"] { background: #eceded; border-color: #eceded; color: #16181a; }
 .tape { display: flex; gap: .6rem; align-items: center; min-height: 44px; cursor: pointer; }
-.tape input { width: 1.25rem; height: 1.25rem; accent-color: #ff5a4f; }
-button:focus-visible, input:focus-visible { outline: 3px solid #5cc8ff; outline-offset: 2px; }
+.tape input { width: 1.25rem; height: 1.25rem; accent-color: #ff9333; }
+button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

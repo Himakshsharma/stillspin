@@ -5,13 +5,14 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from stillspin.inspection import SpeedInspection, SpeedSetup
 from stillspin.problems import ClipProblem
 from stillspin.region import Disc
 from stillspin.speed import MARKER_COLOURS, Verdict
 from stillspin.video import MAX_FRAMES, MAX_UPLOAD_MB
-from ui import parts, widgets
+from ui import bench, parts, widgets
 from ui.visit import LoadedClip, Sample, Visit, go_to, open_sample, open_upload
 from ui.wording import Wording
 
@@ -36,8 +37,8 @@ def choose(say: Wording, visit: Visit, samples: Iterable[Sample], page: str) -> 
         st.subheader(say("sample_heading"))
         with st.container(horizontal=True, gap="medium", key="samples"):
             for sample in samples:
-                with st.container(width=150, horizontal_alignment="center"):
-                    st.image(str(sample.path.with_suffix(".jpg")), width=120)
+                with st.container(width=160):
+                    st.image(str(sample.path.with_suffix(".jpg")), width="stretch")
                     if st.button(sample.title, key=sample.file, width="stretch"):
                         visit.open_clip(open_sample(sample))
                         go_to(page)
@@ -61,7 +62,7 @@ def choose(say: Wording, visit: Visit, samples: Iterable[Sample], page: str) -> 
 
 
 def title_bar(say: Wording, visit: Visit, clip: LoadedClip) -> None:
-    with st.container(horizontal=True, vertical_alignment="center"):
+    with st.container(horizontal=True, vertical_alignment="center", key="clip"):
         detail = f"{clip.sample.detail}. {say(clip.kind)}." if clip.sample else say(clip.kind)
         st.html(parts.clip_line(clip.title, detail), width="stretch")
         if st.button(say("start_over")):
@@ -77,8 +78,11 @@ def first_check(say: Wording, visit: Visit, clip: LoadedClip) -> bool:
         # A sample comes with its details, so it can go straight to the answer.
         visit.setup = sample_setup(clip, clip.sample)
         return True
-    st.subheader(say("settings_heading"))
-    setup, pressed = settings(say, clip)
+    with st.container(key="bench-setup"):
+        picture_side, details_side = bench.panels([bench.PICTURE, bench.RESULTS], [6, 5])
+    with details_side:
+        st.html(f"<h1>{say('settings_heading')}</h1>")
+    setup, pressed = settings(say, clip, picture_side, details_side)
     if pressed:
         visit.setup = setup
         st.rerun()
@@ -100,16 +104,26 @@ def settled_rpm(inspection: SpeedInspection) -> float | None:
 
 
 def settings(
-    say: Wording, clip: LoadedClip, known: SpeedSetup | None = None
+    say: Wording,
+    clip: LoadedClip,
+    picture_side: DeltaGenerator,
+    details_side: DeltaGenerator,
+    known: SpeedSetup | None = None,
 ) -> tuple[SpeedSetup, bool]:
     """The details as they are now, and whether the button was pressed."""
-    picture_side, details_side = st.columns([1, 1], gap="large")
     with picture_side:
         disc = _fan_area(say, clip)
     with details_side:
-        setup = replace(_details(say, clip, known), disc=disc)
-        pressed = st.button(say("measure"), type="primary", width="stretch")
-    return setup, pressed
+        if clip.found_disc is None:
+            st.html(parts.remark(say("area_not_found")))
+        st.write(say("area_help"))
+        machine_known, details = _details(say, clip, known)
+        pressed = st.button(
+            say("measure"), type="primary", width="stretch", disabled=not machine_known
+        )
+        if not machine_known:
+            st.html(parts.small_print(say("top_speed_missing")))
+    return replace(details, disc=disc), pressed
 
 
 def file_name(machine: str, taken_at: str) -> str:
@@ -130,16 +144,15 @@ def _start_disc(clip: LoadedClip) -> Disc:
 
 
 def _fan_area(say: Wording, clip: LoadedClip) -> Disc:
-    if clip.found_disc is None:
-        st.html(parts.remark(say("area_not_found")))
-    st.write(say("area_help"))
     start = widgets.disc_shape(_start_disc(clip))
-    shapes = widgets.placer(say, clip.picture, {"disc": start}, key=f"fan-{clip.key}")
+    shapes = widgets.placer(say, clip, {"disc": start}, key=f"fan-{clip.key}")
     return widgets.disc_from(shapes["disc"])
 
 
-def _details(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> SpeedSetup:
+def _details(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> tuple[bool, SpeedSetup]:
+    """The form, and whether the kind of machine was chosen."""
     info = clip.info
+    machine_known, top_rpm = _top_speed(say, clip, known)
     blades = st.number_input(
         say("blades"),
         1,
@@ -149,7 +162,8 @@ def _details(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> SpeedS
     )
     if clip.found_blades:
         st.html(parts.small_print(say("blades_found", count=clip.found_blades)))
-    top_rpm = _top_speed(say, clip, known)
+    elif known is None:
+        st.html(parts.remark(say("blades_not_found")))
     direction = st.selectbox(
         say("direction"),
         list(DIRECTIONS),
@@ -183,14 +197,18 @@ def _details(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> SpeedS
             format_func=lambda colour: say(f"colour_{colour}"),
         )
     # The disc comes from the picture beside these fields.
-    return SpeedSetup(
+    setup = SpeedSetup(
         capture_fps, int(blades), Disc(0, 0, 1), top_rpm, marker_colour, DIRECTIONS[direction]
     )
+    return machine_known, setup
 
 
-def _top_speed(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> float | None:
+def _top_speed(
+    say: Wording, clip: LoadedClip, known: SpeedSetup | None
+) -> tuple[bool, float | None]:
+    """Without this most clips fit several speeds, so nothing is chosen in advance."""
     choices = [*TOP_SPEEDS, "top_other", "top_unknown"]
-    start = "top_unknown"
+    start = "top_unknown" if known else None
     if known and known.top_rpm:
         start = next(
             (name for name, rpm in TOP_SPEEDS.items() if rpm == known.top_rpm), "top_other"
@@ -198,12 +216,13 @@ def _top_speed(say: Wording, clip: LoadedClip, known: SpeedSetup | None) -> floa
     choice = st.selectbox(
         say("top_speed"),
         choices,
-        index=choices.index(start),
+        index=choices.index(start) if start else None,
         format_func=say,
+        placeholder=say("top_speed_choose"),
         help=say("top_speed_help"),
         key=f"top-{clip.key}",
     )
     if choice == "top_other":
         value = int(known.top_rpm) if known and known.top_rpm else 1000
-        return float(st.number_input(say("top_value"), 10, 100_000, value, step=50))
-    return TOP_SPEEDS.get(choice)
+        return True, float(st.number_input(say("top_value"), 10, 100_000, value, step=50))
+    return choice is not None, TOP_SPEEDS.get(choice) if choice else None

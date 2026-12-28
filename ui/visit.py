@@ -20,13 +20,15 @@ from stillspin.speed import blades_in_view
 from stillspin.speed.aliasing import PossibleSpeed
 from stillspin.store import MachineLog
 from stillspin.vibration import VibrationReading
-from stillspin.video import ClipInfo, ClipSource, Image, probe
+from stillspin.video import ClipInfo, ClipSource, Image, first_image, probe
 
 PROJECT = Path(__file__).parent.parent
 SAMPLES = PROJECT / "samples"
 PUBLISHED_TESTS = PROJECT / "evaluation" / "results" / "real_clips.csv"
 # A measured clip keeps about 1 MB of small pictures. Four allow going back and forth.
 MOST_KEPT_RESULTS = 4
+# Enough for a sharp picture on a phone, and a small part of a megabyte as JPEG.
+SHARP_SIDE_PX = 1280
 # Streamlit Community Cloud checks the repository out here.
 CLOUD_FOLDER = Path("/mount/src")
 
@@ -56,6 +58,8 @@ class LoadedClip:
     title: str
     info: ClipInfo
     picture: Image
+    """The first frame at the size that is used for measuring."""
+    sharp_picture: Image
     found_disc: Disc | None
     found_blades: int | None = None
     places: Places | None = None
@@ -170,7 +174,8 @@ def _load(source: ClipSource, key: str, title: str, sample: Sample | None = None
     # A sample says how many blades it has.
     blades = blades_in_view(source, disc) if disc and sample is None else None
     places = find_places(images, disc) if disc and sample is None else None
-    return LoadedClip(key, source, title, info, images[0], disc, blades, places, sample)
+    sharp = first_image(source, SHARP_SIDE_PX)
+    return LoadedClip(key, source, title, info, images[0], sharp, disc, blades, places, sample)
 
 
 def _published_tests() -> list[FieldTest]:

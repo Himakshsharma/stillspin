@@ -1,13 +1,16 @@
 """Page 2: how much does the body shake?"""
 
 import math
+from collections.abc import Sequence
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
-from stillspin.inspection import SpeedSetup, inspect_vibration
+from stillspin.inspection import SpeedInspection, SpeedSetup, inspect_vibration
+from stillspin.places import HUB_SIDE
 from stillspin.problems import ClipProblem
-from stillspin.vibration import VibrationReading
-from ui import parts, widgets
+from stillspin.vibration import SMALLEST_AREA_PX, VibrationReading
+from ui import bench, parts, widgets
 from ui.flow import clip as clip_steps
 from ui.flow.keep import keep_reading
 from ui.visit import LoadedClip, Visit, load_samples
@@ -23,8 +26,9 @@ WIDEST_BOX = 0.3
 def show(say: Wording, visit: Visit) -> None:
     clip = visit.clip
     if clip is None:
-        st.html(f'<h1 class="question">{say("home_shaking")}</h1>')
-        st.html(f'<p class="lead">{say("shaking_lead")}</p>')
+        [panel] = bench.panels([bench.RESULTS], [1])
+        with panel:
+            st.html(parts.headline(say("home_shaking"), say("shaking_lead")))
         return
     clip_steps.title_bar(say, visit, clip)
     if not clip_steps.first_check(say, visit, clip) or visit.setup is None:
@@ -38,7 +42,11 @@ def show(say: Wording, visit: Visit) -> None:
     if visit.vibration is None and sample is not None and sample.body and sample.still:
         _measure(say, visit, clip, visit.setup, start_shapes(clip, visit.setup), 0.0, rpm)
     if visit.vibration is None:
-        st.html(f'<p class="lead">{say("body_help")}</p>')
+        with st.container(key="bench-setup"):
+            sides = bench.panels([bench.PICTURE, bench.RESULTS], [6, 5])
+        with sides[1]:
+            st.html(f"<h1>{say('boxes_heading')}</h1>")
+        _place_and_measure(say, visit, clip, visit.setup, inspection, sides)
     else:
         _answer(say, visit, clip, visit.vibration)
 
@@ -50,25 +58,17 @@ def below(say: Wording, visit: Visit) -> None:
             say, visit, [one for one in load_samples() if one.body is not None], "shaking"
         )
         return
-    if setup is None:
+    if setup is None or visit.vibration is None:
         return
     inspection = clip_steps.read_speed(say, visit, setup)
     if inspection is None:
         return
     rpm = clip_steps.settled_rpm(inspection)
-    if visit.vibration is None:
-        _place_and_measure(say, visit, clip, setup, rpm, inspection.result.steady_part_s)
-        return
-    detail_tab, keep_tab, place_tab = st.tabs(
-        [say("tab_detail"), say("tab_keep"), say("tab_boxes")]
-    )
-    with detail_tab:
-        _details(say, visit.vibration, visit.vibration_mm_per_px)
+    keep_tab, place_tab = st.tabs([say("tab_keep"), say("tab_boxes")])
     with keep_tab:
         keep_reading(say, visit, clip, setup, inspection.result, rpm)
     with place_tab:
-        st.write(say("body_help"))
-        _place_and_measure(say, visit, clip, setup, rpm, inspection.result.steady_part_s)
+        _place_and_measure(say, visit, clip, setup, inspection, st.columns(2, gap="large"))
 
 
 def _answer(say: Wording, visit: Visit, clip: LoadedClip, reading: VibrationReading) -> None:
@@ -83,14 +83,22 @@ def _answer(say: Wording, visit: Visit, clip: LoadedClip, reading: VibrationRead
         size_px = None
         floor_px = turning.floor_px if turning else float(reading.floor_px.max())
         line = say("body_nothing", amount=parts.amount(say, floor_px, mm_per_px))
-    words_side, picture_side = st.columns([4, 7], gap="large")
-    with words_side:
-        st.html(parts.movement_answer(say, size_px, mm_per_px, line, say("shaking_not_verdict")))
-        if not reading.has_background:
-            st.html(parts.small_print(say("no_background_note")))
-    with picture_side:
+    picture, middle, results = bench.panels(
+        [bench.PICTURE, bench.MIDDLE, bench.RESULTS], [11, 10, 11]
+    )
+    with picture:
         if visit.vibration_body is not None:
             widgets.magnifier(say, clip, visit.vibration_body, reading)
+    with middle:
+        _spectrum(say, reading, mm_per_px)
+    with results:
+        st.html(parts.movement_answer(say, size_px, mm_per_px, line, say("shaking_not_verdict")))
+        if reading.lines:
+            st.html(parts.movement_table(say, reading.lines, mm_per_px))
+        else:
+            st.html(parts.remark(say("body_no_speed")))
+        if not reading.has_background:
+            st.html(parts.small_print(say("no_background_note")))
 
 
 def _place_and_measure(
@@ -98,18 +106,20 @@ def _place_and_measure(
     visit: Visit,
     clip: LoadedClip,
     setup: SpeedSetup,
-    rpm: float | None,
-    part_s: tuple[float, float] | None,
+    inspection: SpeedInspection,
+    sides: Sequence[DeltaGenerator],
 ) -> None:
-    picture_side, words_side = st.columns([3, 2], gap="large")
+    picture_side, words_side = sides
     start = start_shapes(clip, setup)
     with words_side:
+        st.write(say("body_help"))
         plain = clip.places is not None and clip.places.still is None
+        # A fan that fills the picture leaves no room for a box beside it.
+        plain = plain or widgets.area_from(start["still"]).touches_disc(setup.disc)
         if plain:
             st.write(say("plain_ceiling_help"))
         if st.checkbox(say("no_background"), value=plain):
             del start["still"]
-        pressed = st.button(say("measure_body"), type="primary", width="stretch")
         length_mm = 0.0
         if st.checkbox(say("scale_use")):
             st.write(say("scale_help"))
@@ -117,10 +127,12 @@ def _place_and_measure(
             height, width = clip.picture.shape[:2]
             level = 0.93 * height
             start["ruler"] = {"x1": 0.4 * width, "y1": level, "x2": 0.6 * width, "y2": level}
+        pressed = st.button(say("measure_body"), type="primary", width="stretch")
     with picture_side:
-        shapes = widgets.placer(say, clip.picture, start, key=f"boxes-{clip.key}", fixed_disc=True)
+        shapes = widgets.placer(say, clip, start, key=f"boxes-{clip.key}", fixed_disc=True)
     if pressed:
         with words_side:
+            rpm, part_s = clip_steps.settled_rpm(inspection), inspection.result.steady_part_s
             done = _measure(say, visit, clip, setup, shapes, length_mm, rpm, part_s)
         if done:
             st.rerun()
@@ -157,30 +169,17 @@ def _measure(
     return True
 
 
-def _details(say: Wording, reading: VibrationReading, mm_per_px: float | None) -> None:
-    if reading.lines:
-        st.html(parts.movement_table(say, reading.lines, mm_per_px))
-    else:
-        st.write(say("body_no_speed"))
-    scale = mm_per_px or 1.0
-    unit = "mm" if mm_per_px else say("pixels")
+def _spectrum(say: Wording, reading: VibrationReading, mm_per_px: float | None) -> None:
     marks = [
-        (line.freq_hz, line.amplitude_px * scale, f"{line.multiple}×")
+        (line.freq_hz, f"{line.multiple}×")
         for line in reading.lines
-        if line.measurable
+        if line.measurable or line.multiple == 1
     ]
-    st.subheader(say("spectrum_chart"))
+    st.html(f"<h2>{say('spectrum_chart')}</h2>")
     st.altair_chart(
-        parts.chart(
-            parts.thin_out(reading.freqs_hz, reading.amplitude_px * scale),
-            say("hertz"),
-            unit,
-            marks,
-            parts.thin_out(reading.freqs_hz, reading.floor_px * scale),
-            say("noise_floor"),
-        ),
-        width="stretch",
+        parts.movement_chart(say, reading, marks, mm_per_px, height=360), width="stretch"
     )
+    st.html(parts.small_print(say("noise_line")))
     if reading.has_background:
         st.html(parts.small_print(say("camera_note", moved_px=reading.camera_range_px)))
     st.html(parts.small_print(say("body_compression")))
@@ -195,9 +194,14 @@ def start_shapes(clip: LoadedClip, setup: SpeedSetup) -> widgets.Shapes:
             "body": widgets.area_shape(clip.places.hub),
             "still": widgets.area_shape(still) if still else _box(STILL_START, clip),
         }
+    body = _box((sample and sample.body) or BODY_START, clip)
+    if widgets.area_from(body).touches_disc(setup.disc):
+        # The fan fills the picture, so the only part that is not a blade is the hub.
+        side = max(SMALLEST_AREA_PX, HUB_SIDE * setup.disc.radius)
+        body = {"x": setup.disc.cx - side, "y": setup.disc.cy - side / 2, "side": side}
     return {
         "disc": widgets.disc_shape(setup.disc),
-        "body": _box((sample and sample.body) or BODY_START, clip),
+        "body": body,
         "still": _box((sample and sample.still) or STILL_START, clip),
     }
 

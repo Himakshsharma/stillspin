@@ -11,6 +11,7 @@ from itertools import islice
 import numpy as np
 
 from stillspin.freeze import PreviewRecorder
+from stillspin.passes import PassPicture, draw_passes
 from stillspin.places import find_places
 from stillspin.problems import ClipProblem, Reason
 from stillspin.region import INNER_RADIUS, OUTER_RADIUS, Area, Disc, suggest_disc
@@ -74,6 +75,10 @@ class SpeedInspection:
     """Seconds and brightness at one point on the blade circle."""
     course: Sequence[tuple[float, float]]
     """Seconds and RPM through the clip. Empty if the speed held steady."""
+    passes: PassPicture
+    hub: Area | None
+    """The patch on the hub that was followed to choose between several speeds."""
+    hub_movement: VibrationReading | None
     preview_times_s: Sequence[float]
     preview_pictures: Sequence[bytes]
     preview_disc: Disc | None
@@ -106,12 +111,18 @@ def inspect_speed(source: ClipSource, info: ClipInfo, setup: SpeedSetup) -> Spee
         recorder = PreviewRecorder.for_clip(setup.disc, info, setup.capture_fps)
         for _ in recorder.watch(_within(_frames(source, info, setup), result.steady_part_s)):
             pass
-    elif result.verdict is Verdict.SEVERAL_POSSIBLE:
-        result = _ask_the_hub(source, info, setup, result)
+    hub, hub_movement = None, None
+    if result.steady_part_s is None and result.verdict is Verdict.SEVERAL_POSSIBLE:
+        hub, hub_movement = _follow_the_hub(source, info, setup)
+    if hub_movement is not None:
+        result = _that_the_hub_allows(result, hub_movement)
     return SpeedInspection(
         result,
-        _trace(signals, setup, result.rpm),
+        _trace(signals, setup, result),
         course,
+        draw_passes(signals, result, signals.repeats_per_turn(setup.blades), course),
+        hub,
+        hub_movement,
         recorder.times_s,
         recorder.pictures,
         recorder.preview_disc,
@@ -143,13 +154,13 @@ def _follow_the_change(
     return replace(whole_clip, reasons=[moving], guess_rpm=None), course
 
 
-def _ask_the_hub(
-    source: ClipSource, info: ClipInfo, setup: SpeedSetup, result: SpeedResult
-) -> SpeedResult:
-    """Try to leave fewer speeds on the list. The clip may well not show the hub."""
+def _follow_the_hub(
+    source: ClipSource, info: ClipInfo, setup: SpeedSetup
+) -> tuple[Area | None, VibrationReading | None]:
+    """The hub and its movement. The clip may well not show it."""
     places = find_places(steady_images(early_images(source, info)), setup.disc)
     if places is None or places.still is None:
-        return result
+        return None, None
     full_size = 1 / info.analysis_scale
     frames = islice(iter_grey_frames(source, info.time_scale(setup.capture_fps)), HUB_FRAMES)
     try:
@@ -161,8 +172,12 @@ def _ask_the_hub(
             None,
         )
     except ClipProblem:
-        return result
-    fitting = that_fit_the_wobble(result.possible, reading)
+        return None, None
+    return places.hub, reading
+
+
+def _that_the_hub_allows(result: SpeedResult, hub_movement: VibrationReading) -> SpeedResult:
+    fitting = that_fit_the_wobble(result.possible, hub_movement)
     if len(fitting) == len(result.possible):
         return result
     return replace(
@@ -196,14 +211,20 @@ def inspect_vibration(
     )
 
 
-def _trace(signals: FanSignals, setup: SpeedSetup, rpm: float | None) -> list[tuple[float, float]]:
-    """Brightness at the angle where the blades stand out most."""
+def _trace(
+    signals: FanSignals, setup: SpeedSetup, result: SpeedResult
+) -> list[tuple[float, float]]:
+    """Brightness at the angle where the blades stand out most, in the part that was measured."""
+    rpm = result.rpm
+    times_s = signals.frame_times_s
+    start_s, end_s = result.steady_part_s or (float(times_s[0]), float(times_s[-1]))
+    measured = (times_s >= start_s) & (times_s <= end_s)
     middle = round((0.7 - INNER_RADIUS) / (OUTER_RADIUS - INNER_RADIUS) * signals.strips.shape[1])
-    ring = signals.strips[:, middle]
+    ring = signals.strips[measured, middle]
     levels = ring[:, int(np.argmax(ring.std(axis=0)))]
     passes_per_s = (rpm or 60) / 60 * signals.repeats_per_turn(setup.blades)
-    shown = signals.frame_times_s <= TRACE_PASSES / passes_per_s
+    shown = times_s[measured] <= start_s + TRACE_PASSES / passes_per_s
     return [
         (float(time_s), float(level))
-        for time_s, level in zip(signals.frame_times_s[shown], levels[shown], strict=True)
+        for time_s, level in zip(times_s[measured][shown], levels[shown], strict=True)
     ]

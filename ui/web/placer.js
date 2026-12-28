@@ -1,10 +1,10 @@
 // Drag shapes over the first frame. Every handle also moves with the arrow keys.
 const SVG = "http://www.w3.org/2000/svg";
 const LOOK = {
-  disc: "#ff5a4f",
-  body: "#ffd33d",
-  still: "#5cc8ff",
-  ruler: "#ff5a4f",
+  disc: "#ff9333",
+  body: "#ffffff",
+  still: "#8fc1ff",
+  ruler: "#ff9333",
 };
 
 export default function ({ data, parentElement, setStateValue }) {
@@ -13,6 +13,8 @@ export default function ({ data, parentElement, setStateValue }) {
   const shapes = structuredClone(data.shapes);
   const svg = make("svg", { viewBox: `0 0 ${width} ${height}` });
   make("image", { href: picture, width, height }, svg);
+  // An upright phone video at full width would be taller than the window.
+  svg.style.maxWidth = `calc(78vh * ${width / height})`;
   const focused = [...board.querySelectorAll("[tabindex]")].indexOf(parentElement.activeElement);
   board.replaceChildren(svg);
   const redraws = [];
@@ -71,7 +73,7 @@ export default function ({ data, parentElement, setStateValue }) {
   function dot(name, colour, where, move) {
     const group = make("g", { class: "handle" }, svg);
     const reach = make("circle", { r: 26, fill: "transparent" }, group);
-    const face = make("circle", { class: "dot", r: 9, fill: colour, stroke: "#fff", "stroke-width": 3 }, group);
+    const face = make("circle", { class: "dot", r: 9, fill: colour, stroke: "#000", "stroke-width": 2 }, group);
     handle(group, name, where, move);
     redraws.push(() => {
       const [x, y] = where();
@@ -81,7 +83,7 @@ export default function ({ data, parentElement, setStateValue }) {
 
   function addDisc(disc) {
     const long = () => (disc.tilt_deg * Math.PI) / 180;
-    const outline = [["#fff", 6], [LOOK.disc, 3]].map(([stroke, size]) => make("ellipse", { fill: "none", stroke, "stroke-width": size }, svg));
+    const outline = [["#000", 5], [LOOK.disc, 3]].map(([stroke, size]) => make("ellipse", { fill: "none", stroke, "stroke-width": size }, svg));
     redraws.push(() => outline.forEach((ring) => put(ring, {
       cx: disc.cx, cy: disc.cy, rx: disc.radius, ry: disc.radius * disc.squash,
       transform: `rotate(${disc.tilt_deg} ${disc.cx} ${disc.cy})`,
@@ -126,7 +128,7 @@ export default function ({ data, parentElement, setStateValue }) {
   }
 
   function addRuler(ruler) {
-    const lines = [["#fff", 7], [LOOK.ruler, 3]].map(([stroke, size]) => make("line", { stroke, "stroke-width": size }, svg));
+    const lines = [["#000", 6], [LOOK.ruler, 3]].map(([stroke, size]) => make("line", { stroke, "stroke-width": size }, svg));
     redraws.push(() => lines.forEach((line) => put(line, ruler)));
     for (const end of [1, 2]) {
       dot(names.ruler, LOOK.ruler, () => [ruler[`x${end}`], ruler[`y${end}`]], (x, y) => {

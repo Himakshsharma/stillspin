@@ -25,6 +25,9 @@ film first and then switch the fan on.
 `speed/signals.py` unwraps the fan into a polar strip for each frame: one row per radius, one column per
 degree. Only the strips are kept. The largest allowed clip gives about 16 MB of them.
 
+`passes.py` draws the same strips for the page: one row per frame, averaged over the middle of the blades, with everything that
+stands still taken out. Each stripe is a blade, and its slope is the speed. The part shown is the part that was measured.
+
 ## Method 1: brightness rhythm
 
 ![Brightness at one point and its spectrum](images/brightness-fft.png)

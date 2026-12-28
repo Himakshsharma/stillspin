@@ -1,105 +1,123 @@
-/* The page is the view through a camera: a tiled wall above, the control strip below */
+/* One dark look, like the software that comes with a measuring camera */
 :root {
-  --wall: #35605a;
-  --joint: #2d544f;
-  --night: #102220;
-  --soft: #b9d0cc;
-  --line: #56807a;
-  --yellow: #ffd33d;
-  --red: #ff5a4f;
-  --blue: #5cc8ff;
+  --page: #0f1113;
+  --bar: #08090a;
+  --middle: #16191b;
+  --results: #1f2225;
+  --field: #24272b;
+  --line: #4b5055;
+  --text: #eceded;
+  --soft: #b9bdc1;
+  --orange: #ff9333;
 }
 
 [data-testid="stAppViewContainer"], [data-testid="stMain"] { overflow-x: clip; }
-.stMainBlockContainer { max-width: 1200px; padding: 0 1.25rem 4rem; }
+.stMainBlockContainer { max-width: 1600px; padding: 0 0 3rem; }
+.stMainBlockContainer > [data-testid="stVerticalBlock"] { gap: 0; }
 header[data-testid="stHeader"] { background: transparent; height: 0; min-height: 0; }
 [data-testid="stToolbar"] { display: none; }
 
-.st-key-wall {
-  width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw);
-  padding: 1rem max(1.25rem, calc(50vw - 580px)) 2.2rem;
-  background-color: var(--wall);
-  background-image:
-    linear-gradient(var(--joint) 4px, transparent 4px),
-    linear-gradient(90deg, var(--joint) 4px, transparent 4px),
-    linear-gradient(90deg, var(--joint) 4px, transparent 4px);
-  background-size: 100% 150px, 440px 300px, 440px 300px;
-  background-position: 0 0, 0 0, 220px 0;
-  background-repeat: repeat;
-}
+/* The bar: name, pages, language */
+.st-key-top { background: var(--bar); padding: 0 1.25rem; min-height: 56px; }
+.brand { font-size: 1.2rem; font-weight: 600; line-height: 1; padding-right: 1.2rem; }
+.st-key-page [data-testid="stButtonGroup"] { gap: 0; flex-wrap: wrap; }
+.st-key-page button { min-height: 56px; padding: 0 1rem; border: 0; border-radius: 0; background: transparent; }
+.st-key-page button p { font-size: 1rem; font-weight: 500; color: #d3d6d8; }
+.st-key-page button:hover { background: #1a1c1f; }
+.st-key-page button[aria-checked="true"], .st-key-page button[kind$="Active"] { background: var(--results) !important; box-shadow: inset 0 -3px 0 var(--orange); }
+.st-key-page button[aria-checked="true"] p, .st-key-page button[kind$="Active"] p { color: #fff !important; font-weight: 600; }
+.st-key-language button { min-height: 44px; }
 
-.brand { font-size: 1.9rem; font-weight: 700; line-height: 1; }
-.question { font-size: clamp(2.2rem, 5vw, 3.5rem); font-weight: 700; line-height: 1.05; margin: .6rem 0 0; padding: 0; max-width: 18ch; text-wrap: balance; }
-.lead { font-size: 1.2rem; line-height: 1.5; max-width: 58ch; margin: .8rem 0 0; }
+.st-key-clip { background: var(--middle); padding: .5rem 1.25rem; border-bottom: 1px solid #2a2d31; }
+.clip-name { font-size: 1.05rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.clip-detail { color: var(--soft); line-height: 1.35; }
 
-/* The menu */
-.st-key-page [data-testid="stButtonGroup"] { flex-wrap: wrap; }
-[data-testid="stButtonGroup"] button { min-height: 44px; background: var(--night); border-color: #fff; color: #fff; }
-.st-key-page button { min-height: 50px; padding: 0 1.15rem; }
-.st-key-page button p { font-size: 1.1rem; font-weight: 600; }
-[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind$="Active"] { background: #fff !important; }
-[data-testid="stButtonGroup"] button[aria-checked="true"] *, [data-testid="stButtonGroup"] button[kind$="Active"] * { color: var(--night) !important; }
+/* The bench: the picture, what was made of it, and the answer */
+.st-key-bench [data-testid="stColumn"]:has([class*="st-key-panel-picture"]) { background: #000; }
+.st-key-bench [data-testid="stColumn"]:has([class*="st-key-panel-middle"]) { background: var(--middle); }
+.st-key-bench [data-testid="stColumn"]:has([class*="st-key-panel-results"]) { background: var(--results); }
+[class*="st-key-panel-middle"], [class*="st-key-panel-results"] { padding: 1.5rem; }
+[class*="st-key-panel-picture"] .small-print { padding: 0 1.25rem 1.25rem; }
+.st-key-under { padding: 1.5rem 1.25rem 0; }
 
-/* Home: three questions beside the camera */
+h1, .question { font-size: clamp(1.7rem, 2.6vw, 2.3rem) !important; font-weight: 600 !important; line-height: 1.15 !important; margin: 0; padding: 0 !important; text-wrap: balance; }
+.stMainBlockContainer h2 { font-size: 1.1rem !important; font-weight: 600; line-height: 1.3; margin: 0; padding: 0; }
+[class*="st-key-panel-"] > [data-testid="stVerticalBlock"], [class*="st-key-panel-"] { row-gap: .8rem; }
+.stMainBlockContainer h3 { font-size: 1.25rem; font-weight: 600; padding: .4rem 0; }
+.lead { line-height: 1.5; max-width: 62ch; margin: .6rem 0 0; }
+
+/* Home: three questions */
 .st-key-choices { margin-top: 1rem; }
-.st-key-choices img { display: block; width: 92px; height: 82px; }
+.st-key-choices .stButton button { min-height: 52px; padding: .3rem 0; background: transparent !important; border: 0; justify-content: flex-start; }
+.st-key-choices .stButton button > div { justify-content: flex-start; }
+.st-key-choices .stButton button p { font-size: 1.5rem; font-weight: 600; color: var(--orange); }
+.st-key-choices .stButton button:hover p { color: #ffc08a; text-decoration: underline; text-underline-offset: 4px; }
+.st-key-choices [class*="st-key-choice-"] { border-top: 1px solid var(--line); padding: 1rem 0 1.4rem; }
 .st-key-choices p { margin: 0; line-height: 1.45; }
-.st-key-choices .stButton button { min-height: 56px; }
-.st-key-choices .stButton button p { font-size: 1.2rem; font-weight: 700; }
 
-/* How many real tests are done */
-.count { margin-bottom: 1.1rem; }
-.count-line { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.1rem; }
-.count-line b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
-.count-track { height: 16px; background: var(--night); border: 2px solid #fff; border-radius: 2px; }
-.count-track div { height: 100%; background: var(--yellow); }
+/* The answer */
+.answer .digits { font-size: clamp(4.2rem, 6.4vw, 6rem); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.answer .unit { font-size: 1.6rem; font-weight: 500; margin-left: .7rem; }
+.answer .unsure { display: block; font-size: clamp(2.3rem, 3.6vw, 3.2rem); font-weight: 600; line-height: 1.08; font-variant-numeric: tabular-nums; }
+.answer p { line-height: 1.5; margin: .7rem 0 0; max-width: 48ch; }
+
+.remark { background: #0f1113; border: 1px solid var(--orange); border-radius: 3px; padding: .8rem 1rem; line-height: 1.5; }
+.remark p { margin: 0 0 .5rem; max-width: 72ch; }
+.remark p:last-child { margin: 0; }
+.small-print { color: var(--soft); line-height: 1.5; max-width: 76ch; margin: 0; }
+
+/* The unrolled blade circle: time runs down, the angle runs across */
+.passes { display: grid; grid-template-columns: auto 1fr; gap: .4rem .7rem; font-size: .9rem; color: var(--soft); }
+.passes img { width: 100%; height: clamp(360px, 60vh, 560px); display: block; }
+.passes .times, .passes .angles { display: flex; justify-content: space-between; white-space: nowrap; }
+.passes .times { flex-direction: column; }
+.passes .angles { grid-column: 2; }
+
+table.ruled { width: 100%; border-collapse: collapse; margin: .2rem 0 .6rem; }
+table.ruled th, table.ruled td { border: 0; border-top: 1px solid var(--line); padding: .55rem .8rem .55rem 0; text-align: left; vertical-align: baseline; font-weight: 400; color: var(--text); }
+table.ruled tbody th { font-weight: 500; }
+table.ruled thead th { color: var(--soft); border-top: 0; white-space: normal !important; vertical-align: bottom; }
+table.ruled .figure { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; padding-left: .5rem; }
 .wide { overflow-x: auto; }
 .wide table { min-width: 640px; }
 
-.clip-name { font-size: 1.3rem; font-weight: 700; line-height: 1.25; }
-.clip-detail { line-height: 1.35; }
+/* How many real tests are done */
+.count { margin-bottom: 1.1rem; }
+.count-line { display: flex; justify-content: space-between; align-items: baseline; }
+.count-line b { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.count-track { height: 8px; background: #3a3e42; }
+.count-track div { height: 100%; background: var(--orange); }
 
-/* The answer */
-.answer .digits { display: block; font-size: clamp(5rem, 22vw, 8rem); font-weight: 700; line-height: .85; letter-spacing: -.02em; }
-.answer .unit { display: block; font-size: 1.8rem; font-weight: 700; margin-top: .6rem; }
-.answer .unsure { display: block; font-size: clamp(3rem, 12vw, 4.6rem); font-weight: 700; line-height: .95; }
-.answer p { font-size: 1.12rem; line-height: 1.5; margin: .9rem 0 0; max-width: 34ch; }
+.st-key-samples [data-testid="stImage"] img { border-radius: 2px; aspect-ratio: 4 / 3; object-fit: cover; }
 
-.remark { background: var(--night); border: 2px solid var(--yellow); border-radius: 4px; padding: .85rem 1.1rem; margin: .2rem 0; line-height: 1.5; }
-.remark p { margin: 0 0 .5rem; max-width: 72ch; }
-.remark p:last-child { margin: 0; }
-.remark strong { font-size: 1.2rem; }
-.small-print { color: var(--soft); line-height: 1.5; max-width: 72ch; margin: 0; }
-.st-key-wall .small-print { color: #fff; }
-
-table.ruled { width: 100%; border-collapse: collapse; margin: .3rem 0 1rem; }
-table.ruled th, table.ruled td { border: 0; border-top: 1px solid var(--line); padding: .6rem .8rem .6rem 0; text-align: left; vertical-align: baseline; font-weight: 400; color: #fff; }
-table.ruled tbody th { font-weight: 600; }
-table.ruled thead th { color: var(--soft); border-top: 0; }
-table.ruled .figure { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; padding-left: .5rem; }
-table.ruled td.figure { font-weight: 600; }
-
-/* Samples: round pictures of the fan. Pointing at one turns it */
-.st-key-samples [data-testid="stImage"] img { border-radius: 50%; border: 3px solid #fff; }
-@media (prefers-reduced-motion: no-preference) {
-  .st-key-samples [data-testid="stVerticalBlock"]:hover [data-testid="stImage"] img { animation: turn .9s linear infinite; }
-}
-@keyframes turn { to { transform: rotate(360deg); } }
-.st-key-samples [data-testid="stVerticalBlock"] { text-align: center; }
-
-.stButton button, .stDownloadButton button { min-height: 46px; background: var(--night); border-color: #fff; color: #fff; }
-.stButton button p, .stDownloadButton button p { font-size: 1.05rem; font-weight: 600; }
-.stButton button[kind="primary"], .stFormSubmitButton button { min-height: 46px; background: var(--yellow); color: var(--night); border-color: var(--yellow); }
-.stButton button[kind="primary"]:hover, .stFormSubmitButton button:hover { background: #ffe07a; color: var(--night); border-color: #ffe07a; }
-button:focus-visible { outline: 3px solid var(--blue) !important; outline-offset: 2px; }
-[data-testid="stTabs"] [role="tab"] { min-height: 52px; }
-[data-testid="stTabs"] [role="tab"], [data-testid="stTabs"] [role="tab"] * { font-size: 1.1rem !important; font-weight: 600; }
+.stButton button, .stDownloadButton button { min-height: 46px; background: transparent; border: 1px solid #84898e; color: #fff; }
+.stButton button:hover, .stDownloadButton button:hover { border-color: #fff; color: #fff; background: #2b2f33; }
+.stButton button p, .stDownloadButton button p { font-size: 1rem; font-weight: 500; }
+.stButton button[kind="primary"], .stFormSubmitButton button { min-height: 48px; background: var(--orange); color: #16181a; border-color: var(--orange); }
+.stButton button[kind="primary"] p, .stFormSubmitButton button p { font-weight: 600; }
+.stButton button[kind="primary"]:hover, .stFormSubmitButton button:hover { background: #ffb066; color: #16181a; border-color: #ffb066; }
+.stButton button:disabled { background: #2b2f33 !important; border-color: #2b2f33 !important; color: #a4a9ad !important; }
+[data-testid="stButtonGroup"] button { min-height: 44px; }
+button:focus-visible { outline: 2px solid #fff !important; outline-offset: 2px; }
+[data-testid="stTabs"] [role="tab"] { min-height: 50px; }
+[data-testid="stTabs"] [role="tab"], [data-testid="stTabs"] [role="tab"] * { font-size: 1rem !important; font-weight: 500; }
 [data-testid="stTabs"] [role="tablist"] { gap: 1.6rem; }
 
 @media (max-width: 640px) {
-  .st-key-choices img { width: 68px; height: 60px; }
-  .st-key-page button { padding: 0 .8rem; }
+  .st-key-top { padding: .3rem .75rem 0; column-gap: 0; }
+  /* Name and language on the first line, the pages on the second. */
+  .st-key-top > .stHtml, .st-key-top > :has(.brand) { flex: 1 1 auto !important; }
+  .st-key-top > :has(.st-key-page-menu) { order: 3; flex: 1 0 100% !important; }
+  .st-key-page [data-testid="stButtonGroup"] { justify-content: space-between; width: 100%; }
+  .st-key-page button { min-height: 48px; padding: 0 .45rem; }
+  .st-key-page button p { font-size: .95rem; }
+  .st-key-clip { padding: .5rem 1rem; }
+  /* The answer comes first on a phone, then the picture, then the stripes. */
+  .st-key-bench [data-testid="stColumn"]:has([class*="st-key-panel-results"]) { order: -1; }
+  .st-key-bench-setup [data-testid="stColumn"]:has([class*="st-key-panel-results"]) { order: 0; }
+  [class*="st-key-panel-middle"], [class*="st-key-panel-results"] { padding: 1.2rem 1rem; }
+  .passes img { height: 240px; }
+  .st-key-under { padding: 1.2rem 1rem 0; }
   .st-key-samples { flex-direction: row !important; flex-wrap: wrap !important; gap: 1rem !important; }
   .st-key-samples > * { flex: 0 0 calc(50% - .5rem) !important; width: calc(50% - .5rem) !important; min-width: 0 !important; max-width: none !important; }
-  .st-key-wall { padding-bottom: 1.4rem; }
 }

@@ -52,8 +52,16 @@ words. The demo draws a frame only when its camera would take one, so the fan re
 package. Browsers usually give 30 frames a second and never slow motion, which is enough for a slow ceiling fan only. The
 page says so next to the button, and the frame rate check still applies.
 
-**Dots that turn at the trial speed.** `ui/web/freeze.html` finds one blade in the first frame and moves a dot for each blade at
-the speed on the slider. In the plain film a wrong speed shows at once, because the dots slide off the blades.
+**Marks that turn at the trial speed.** `ui/web/freeze.html` finds one blade in the first frame and draws a short mark on the rim
+for each blade, moving at the speed on the slider. In the plain film a wrong speed shows at once, because the marks leave the blades.
+
+**One dark look, with the evidence in the middle.** The page is laid out like the software of a measuring camera: the fan, what
+was made of it, and the answer. The middle picture is the polar strip that the methods really read, so a user can see the blades
+pass and see a change of speed as a bend in the stripes. There is no second theme, because the pictures are judged by eye and
+a bright page around them makes that harder. The printed sheet turns black on white to save ink.
+
+**The kind of machine has to be chosen.** It used to start at "I do not know", and most first readings then ended in a list of
+possible speeds. Now the button waits until the user has picked one, and "I do not know" is still among the choices.
 
 **No temporary files.** PyAV can read the upload from memory, so there is nothing to clean up after a crash. The cost
 is that an upload stays in memory while its page is open. That is why the limit is 100 MB.

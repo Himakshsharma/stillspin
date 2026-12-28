@@ -8,19 +8,24 @@ from ui.wording import Wording
 
 PAGE_STYLE = """
 <style>
-  body { margin: 0; background: #fff; color: #102220; font: 400 11pt/1.45 "Chakra Petch", "Segoe UI", Arial, sans-serif; }
+  /* Dark on the screen like the app. On paper it turns black on white, which saves ink. */
+  :root { --page: #0f1113; --text: #eceded; --soft: #b9bdc1; --line: #4b5055; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 400 11pt/1.45 "IBM Plex Sans", "Segoe UI", Arial, sans-serif; }
   main { max-width: 180mm; margin: 0 auto; padding: 10mm 6mm; }
-  h1 { font-size: 21pt; line-height: 1.1; margin: 0 0 5mm; }
+  h1 { font-size: 20pt; line-height: 1.15; margin: 0 0 5mm; }
   h2 { font-size: 13pt; margin: 7mm 0 2mm; }
-  table { width: 100%; border-collapse: collapse; border-top: 3pt solid #35605a; }
-  th, td { border-bottom: 1px solid #b3c7c3; padding: 2.5mm 3mm 2.5mm 0; text-align: left; vertical-align: top; }
+  table { width: 100%; border-collapse: collapse; border-top: 2pt solid var(--text); }
+  th, td { border-bottom: 1px solid var(--line); padding: 2.5mm 3mm 2.5mm 0; text-align: left; vertical-align: top; }
   th { width: 32%; font-weight: 600; }
-  .speed { font-size: 26pt; font-weight: 700; line-height: 1.1; }
+  .speed { font-size: 26pt; font-weight: 600; line-height: 1.1; }
   .notes { min-height: 22mm; white-space: pre-wrap; }
   svg { display: block; width: 100%; height: auto; }
-  .small { color: #4a625e; margin-top: 6mm; }
+  .small { color: var(--soft); margin-top: 6mm; }
   button { min-height: 46px; padding: 0 18px; margin-bottom: 6mm; font: inherit; }
-  @media print { button { display: none; } }
+  @media print {
+    :root { --page: #fff; --text: #000; --soft: #444; --line: #aaa; }
+    button { display: none; }
+  }
 </style>
 """
 
@@ -82,9 +87,9 @@ def _chart(say: Wording, card: JobCard) -> str:
             )
     return (
         f"<h2>{say('spectrum_chart')}</h2>"
-        f'<svg viewBox="0 0 {width:.0f} {height:.0f}" font-size="14" fill="#102220">'
-        f'<path d="M0 {base}H{width}" stroke="#4a625e"/>'
-        f'<polyline points="{line}" fill="none" stroke="#35605a" stroke-width="1.8"/>{labels}'
+        f'<svg viewBox="0 0 {width:.0f} {height:.0f}" font-size="14" fill="currentColor">'
+        f'<path d="M0 {base}H{width}" stroke="currentColor" stroke-opacity=".5"/>'
+        f'<polyline points="{line}" fill="none" stroke="currentColor" stroke-width="1.6"/>{labels}'
         f'<text y="{height - 8}">0</text>'
         f'<text x="{width}" y="{height - 8}" text-anchor="end">{last_hz:.0f} Hz</text></svg>'
     )

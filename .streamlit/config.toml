@@ -10,31 +10,26 @@ toolbarMode = "viewer"
 
 [theme]
 base = "dark"
-primaryColor = "#ffd33d"
-backgroundColor = "#102220"
-secondaryBackgroundColor = "#1d3936"
-textColor = "#ffffff"
-borderColor = "#56807a"
-baseRadius = "4px"
-font = "Chakra Petch"
-headingFont = "Chakra Petch"
+primaryColor = "#ff9333"
+backgroundColor = "#0f1113"
+secondaryBackgroundColor = "#24272b"
+textColor = "#eceded"
+borderColor = "#4b5055"
+baseRadius = "3px"
+font = "IBM Plex Sans"
+headingFont = "IBM Plex Sans"
 
 [[theme.fontFaces]]
-family = "Chakra Petch"
-url = "app/static/chakra-petch-400.woff2"
+family = "IBM Plex Sans"
+url = "app/static/ibm-plex-sans-400.woff2"
 weight = 400
 
 [[theme.fontFaces]]
-family = "Chakra Petch"
-url = "app/static/chakra-petch-500.woff2"
+family = "IBM Plex Sans"
+url = "app/static/ibm-plex-sans-500.woff2"
 weight = 500
 
 [[theme.fontFaces]]
-family = "Chakra Petch"
-url = "app/static/chakra-petch-600.woff2"
+family = "IBM Plex Sans"
+url = "app/static/ibm-plex-sans-600.woff2"
 weight = 600
-
-[[theme.fontFaces]]
-family = "Chakra Petch"
-url = "app/static/chakra-petch-700.woff2"
-weight = 700
