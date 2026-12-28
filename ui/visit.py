@@ -59,7 +59,9 @@ class LoadedClip:
 
     @property
     def kind(self) -> str:
-        return self.sample.kind if self.sample else "recorded"
+        if self.sample:
+            return self.sample.kind
+        return "generated" if self.info.generated else "recorded"
 
 
 @dataclass(frozen=True)

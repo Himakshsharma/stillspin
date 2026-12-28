@@ -1,5 +1,7 @@
 """Drive the real app through Streamlit's own test tool."""
 
+import json
+import re
 from io import BytesIO
 from pathlib import Path
 
@@ -7,12 +9,14 @@ import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from stillspin.inspection import SpeedSetup
+from stillspin.inspection import SpeedSetup, inspect_speed
 from stillspin.region import Disc
+from synth.fan import FanScene, write_clip
 from ui import visit, widgets
 from ui.flow import clip as clip_steps
 from ui.flow.shaking import start_shapes
 from ui.widgets import area_from
+from ui.wording import Wording
 
 
 @pytest.fixture
@@ -137,6 +141,21 @@ def test_accuracy_page_claims_nothing_before_a_real_test(app):
     assert "Not measured on real machines yet" in text
     assert "<b>0 / 50</b>" in text
     assert "<b>0 / 6</b>" in text
+
+
+def test_uploaded_generated_clip_is_recognised(tmp_path):
+    drawn = write_clip(FanScene(duration_s=2), tmp_path / "drawn.mp4")
+    clip = visit.open_upload(BytesIO(drawn.read_bytes()), "drawn.mp4")
+    assert clip.kind == "generated"
+
+
+def test_freeze_check_starts_at_the_speed_a_second_clip_settled():
+    clip = visit.open_sample(next(one for one in visit.load_samples() if "exhaust" in one.file))
+    setup = SpeedSetup(30, 4, clip.found_disc, 1500)
+    inspection = inspect_speed(clip.source, clip.info, setup)
+    page = widgets.freeze_page(Wording("en"), setup, inspection, 1300)
+    shown = json.loads(re.search(r'id="clip">(.*?)</script>', page)[1])
+    assert shown["rpm"] == pytest.approx(1300, abs=1)
 
 
 def test_generated_clips_never_count_as_real(app):

@@ -139,7 +139,7 @@ comparison with an earlier reading of the same machine, and published errors.
     ui/                 page parts, wording in two languages
       flow/               one file for each page
       web/                camera demo, recorder, freeze check, magnifier, shapes to drag (plain JavaScript)
-    synth/              generated clips with known answers
+    synth/              generated clips with known answers (make_test_videos.py draws 12 to try by hand)
     evaluation/         scripts and result files
     docs/               how it works, recording guide, evaluation, decisions
 

@@ -84,7 +84,7 @@ def _answer(
         elif rpm is None:
             _several(say, visit, clip, setup, result, repeats)
     with freeze_side:
-        page = widgets.freeze_page(say, setup, inspection)
+        page = widgets.freeze_page(say, setup, inspection, rpm)
         if page is None:
             st.image(clip.picture, channels="BGR", width="stretch")
         else:

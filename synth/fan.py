@@ -17,7 +17,7 @@ from numpy.typing import NDArray
 from scipy import ndimage
 
 from stillspin.region import Area, Disc
-from stillspin.video import Frame
+from stillspin.video import GENERATED_COMMENT, Frame
 
 PROFILE_STEPS = 3600
 METAL_BGR = np.array([112, 118, 104], np.float32)
@@ -139,6 +139,7 @@ def write_clip(
     slow_down = scene.capture_fps / (playback_fps or scene.capture_fps)
     ticks_per_s = 90_000
     with av.open(path, "w", options={"movflags": "use_metadata_tags"}) as container:
+        container.metadata["comment"] = GENERATED_COMMENT
         if playback_fps:
             container.metadata["com.android.capture.fps"] = f"{scene.capture_fps:.6f}"
         rate = Fraction(playback_fps or scene.capture_fps).limit_denominator(1001)

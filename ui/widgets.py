@@ -194,17 +194,25 @@ def area_from(shape: Mapping[str, float]) -> Area:
     return Area(shape["x"], shape["y"], 2 * shape["side"], shape["side"])
 
 
-def freeze_page(say: Wording, setup: SpeedSetup, inspection: SpeedInspection) -> str | None:
+def freeze_page(
+    say: Wording, setup: SpeedSetup, inspection: SpeedInspection, settled_rpm: float | None
+) -> str | None:
+    """The page starts at `settled_rpm`, which a second clip may have picked from the list."""
     result = inspection.result
     if result.rpm is None or inspection.preview_disc is None:
         return None
+    rpm, clockwise = result.rpm, result.clockwise
+    if settled_rpm is not None:
+        start = min(result.possible, key=lambda speed: abs(speed.rpm - settled_rpm))
+        rpm, clockwise = start.rpm, start.clockwise
     clip = {
         "width": inspection.preview_size[0],
         "height": inspection.preview_size[1],
-        "rpm": round(result.rpm, 1),
-        "clockwise": result.clockwise,
-        "reach": max(TRIAL_LEAST_RPM, round(TRIAL_SHARE * result.rpm)),
+        "rpm": round(rpm, 1),
+        "clockwise": clockwise,
+        "reach": max(TRIAL_LEAST_RPM, round(TRIAL_SHARE * rpm)),
         "marks": 1 if setup.marker_colour else setup.blades,
+        "coloured": setup.marker_colour is not None,
         "disc": asdict(inspection.preview_disc),
         "times_s": [round(time_s, 6) for time_s in inspection.preview_times_s],
         "pictures": [base64.b64encode(jpeg).decode() for jpeg in inspection.preview_pictures],
